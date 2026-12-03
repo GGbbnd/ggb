@@ -88,6 +88,10 @@ class CanvasUI {
     this.dirty = true;
     this.lastRenderMs = 0;
 
+    this.savedLayout = {};
+    try { this.savedLayout = JSON.parse(localStorage.getItem('zb_touch_layout_v1')) || {}; } catch {}
+    this.layoutDraft = null;
+    this.layoutDrag = null;
     this.titleButtons = [];
     this.modalButtons = [];
     this.hudButtons = [];
@@ -115,10 +119,18 @@ class CanvasUI {
     const colX = w - sr - colW;
     const midY = Math.round(h * 0.5);
     this.titleButtons = [
-      { id: 'deploy', label: '开始突袭', x: colX, y: midY - 76, w: colW, h: 52, primary: true },
-      { id: 'toggleAutoFire', label: '自动开火：开启', x: colX, y: midY - 12, w: colW, h: 42 },
-      { id: 'toggleQuality', label: '画质：省电低画质', x: colX, y: midY + 40, w: colW, h: 42 }
+      { id: 'deploy', label: '开始突袭', x: colX, y: midY - 98, w: colW, h: 46, primary: true },
+      { id: 'toggleAutoFire', label: '自动开火：开启', x: colX, y: midY - 44, w: colW, h: 40 },
+      { id: 'toggleQuality', label: '画质：省电低画质', x: colX, y: midY + 4, w: colW, h: 40 },
+      { id: 'gallery', label: '模型图鉴', x: colX, y: midY + 52, w: colW, h: 40 }
     ];
+
+    this.titleButtons.push({ id: 'layout', label: '自定义触屏按键', x: colX, w: colW, h: 38 });
+    const rowH = Math.min(44, Math.floor((h - st - sb) / this.titleButtons.length));
+    this.titleButtons.forEach((b, i) => {
+      b.y = Math.round((h - rowH * this.titleButtons.length) / 2 + i * rowH);
+      b.h = rowH - 6;
+    });
 
     // 2. 战斗内触屏按钮（与 Web 手机端手感完全一致）
     const fireR = h < 340 ? 31 : 36;
@@ -138,6 +150,10 @@ class CanvasUI {
       { id: 'pause', label: '暂停', x: w - sr - 58, y: st, w: 58, h: 34, shape: 'rect' }
     ];
 
+    for (const button of this.hudButtons) {
+      const point = (this.layoutDraft || this.savedLayout)[button.id];
+      if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) this.positionTouchButton(button, point);
+    }
     // 3. 弹窗居中按钮（暂停 / 阵亡 / 通关共用坐标区）
     const mw = Math.min(260, Math.round(w * 0.36));
     const mx = Math.round((w - mw) / 2);
@@ -162,6 +178,7 @@ class CanvasUI {
   }
 
   clearTouches() {
+    if (this.layoutDrag) { this.layoutDrag = null; this.layout(); }
     this.stickId = -1;
     this.lookId = -1;
     this.fireId = -1;
@@ -173,6 +190,117 @@ class CanvasUI {
     this.btnTouchMap.clear();
   }
 
+  galleryButtons() {
+    const w = Math.min(104, Math.floor((this.width - this.safe.left - this.safe.right - 48) / 4));
+    const gap = 6;
+    const x = (this.width - w * 4 - gap * 3) / 2;
+    const y = this.height - this.safe.bottom - 50;
+    return [
+      { id: 'prev', label: '上一个模型', x, y, w, h: 38 },
+      { id: 'left', label: '左转', x: x + w + gap, y, w, h: 38 },
+      { id: 'right', label: '右转', x: x + 2 * (w + gap), y, w, h: 38 },
+      { id: 'next', label: '下一个模型', x: x + 3 * (w + gap), y, w, h: 38 },
+      { id: 'close', label: '返回主菜单', x: this.width - this.safe.right - 112, y: this.safe.top + 8, w: 98, h: 38 }
+    ];
+  }
+
+  drawGallery(ctx, viewer) {
+    ctx.save();
+    ctx.fillStyle = C.bone;
+    ctx.font = 'bold 17px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(viewer.name, this.safe.left + 16, this.safe.top + 32);
+    for (const button of this.galleryButtons()) {
+      ctx.fillStyle = C.plateSolid;
+      ctx.fillRect(button.x, button.y, button.w, button.h);
+      ctx.strokeStyle = C.signal;
+      ctx.strokeRect(button.x, button.y, button.w, button.h);
+      ctx.fillStyle = C.bone;
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(button.label, button.x + button.w / 2, button.y + 24);
+    }
+    ctx.restore();
+  }
+
+
+  positionTouchButton(button, point) {
+    const halfW = button.r || button.w / 2, halfH = button.r || button.h / 2;
+    const x = Math.max(this.safe.left + halfW + 4, Math.min(point.x * this.width, this.width - this.safe.right - halfW - 4));
+    const y = Math.max(this.safe.top + halfH + 4, Math.min(point.y * this.height, this.height - this.safe.bottom - halfH - 4));
+    if (button.shape === 'circle') { button.cx = x; button.cy = y; }
+    else { button.x = x - halfW; button.y = y - halfH; }
+    return { x: x / this.width, y: y / this.height };
+  }
+
+  layoutTools() {
+    return ['保存', '取消', '恢复默认'].map((label, index) => ({
+      label, x: this.safe.left + 8 + index * 70, y: this.safe.top + 8, w: 62, h: 34
+    }));
+  }
+
+  drawTouchLayout(ctx) {
+    ctx.save();
+    ctx.fillStyle = C.ink;
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 13px sans-serif';
+    for (const b of [...this.hudButtons, ...this.layoutTools()]) {
+      const circle = b.shape === 'circle';
+      const x = circle ? b.cx : b.x + b.w / 2;
+      const y = circle ? b.cy : b.y + b.h / 2;
+      ctx.beginPath();
+      if (circle) ctx.arc(x, y, b.r, 0, Math.PI * 2);
+      else ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = C.plateSolid; ctx.fill();
+      ctx.strokeStyle = this.layoutDrag?.button === b ? C.valorant : C.signal; ctx.stroke();
+      ctx.fillStyle = C.bone; ctx.fillText(b.label, x, y + 4);
+    }
+    ctx.textAlign = 'left'; ctx.fillStyle = C.boneDim;
+    ctx.fillText(this.layoutHint || '拖动战斗按键，完成后点保存', this.safe.left + 10, this.safe.top + 61);
+    ctx.restore();
+  }
+
+  startLayoutTouch(id, x, y) {
+    if (this.layoutDrag) return;
+    const tool = this.layoutTools().find(b => this._hitButton(b, x, y));
+    if (tool) {
+      if (tool.label === '保存') {
+        this.savedLayout = { ...this.layoutDraft };
+        try { localStorage.setItem('zb_touch_layout_v1', JSON.stringify(this.savedLayout)); } catch {}
+      }
+      if (tool.label === '恢复默认') this.layoutDraft = {};
+      else this.layoutDraft = null;
+      this.layoutHint = '';
+      this.layout();
+      return;
+    }
+    const button = this.hudButtons.find(b => this._hitButton(b, x, y));
+    if (!button) return;
+    const cx = button.cx ?? button.x + button.w / 2;
+    const cy = button.cy ?? button.y + button.h / 2;
+    this.layoutDrag = { id, button, dx: cx - x, dy: cy - y };
+    this.layoutHint = '';
+  }
+
+  finishLayoutDrag() {
+    const drag = this.layoutDrag;
+    if (!drag) return;
+    const b = drag.button;
+    const x = b.cx ?? b.x + b.w / 2, y = b.cy ?? b.y + b.h / 2;
+    const overlaps = [...this.hudButtons, ...this.layoutTools()].some(o => {
+      if (o === b) return false;
+      const dx = Math.abs(x - (o.cx ?? o.x + o.w / 2));
+      const dy = Math.abs(y - (o.cy ?? o.y + o.h / 2));
+      if (b.r && o.r) return Math.hypot(dx, dy) < b.r + o.r + 4;
+      return dx < (b.r || b.w / 2) + (o.r || o.w / 2) + 4 && dy < (b.r || b.h / 2) + (o.r || o.h / 2) + 4;
+    });
+    if (overlaps) this.layoutHint = '按键重叠，已还原位置';
+    else this.layoutDraft[b.id] = { x: x / this.width, y: y / this.height };
+    this.layoutDrag = null;
+    this.layout();
+  }
+
   onTouchStart(touches, G, callbacks) {
     const state = G && G.game ? G.game.state : 'boot';
     for (const t of touches) {
@@ -180,9 +308,20 @@ class CanvasUI {
       const x = t.clientX ?? t.x ?? 0;
       const y = t.clientY ?? t.y ?? 0;
 
+      if (G?.modelGallery?.active) {
+        const viewer = G.modelGallery;
+        const hit = this.galleryButtons().find(btn => this._hitButton(btn, x, y));
+        if (hit?.id === 'close') viewer.close();
+        if (hit?.id === 'prev' || hit?.id === 'next') viewer.select(hit.id === 'next' ? 1 : -1);
+        if (hit?.id === 'left' || hit?.id === 'right') viewer.rotate(hit.id === 'left' ? -0.35 : 0.35);
+        return;
+      }
+      if (this.layoutDraft) { this.startLayoutTouch(id, x, y); return; }
       if (state === 'title') {
         for (const btn of this.titleButtons) {
           if (this._hitButton(btn, x, y)) {
+            if (btn.id === 'gallery') { G?.modelGallery?.open(); return; }
+            if (btn.id === 'layout') { this.layoutHint = ''; this.layoutDraft = { ...this.savedLayout }; this.clearTouches(); return; }
             if (btn.id === 'deploy') callbacks.deploy && callbacks.deploy();
             else if (btn.id === 'toggleAutoFire') {
               this.autoFire = !this.autoFire;
@@ -202,7 +341,8 @@ class CanvasUI {
           if (this._hitButton(btn, x, y)) {
             if (btn.id === 'modalPrimary') {
               if (state === 'paused') callbacks.resume && callbacks.resume();
-              else callbacks.retry && callbacks.retry();
+              else if (state === 'dead') callbacks.retry && callbacks.retry();
+              else callbacks.restart && callbacks.restart();
             } else if (btn.id === 'modalSecondary') {
               callbacks.restart && callbacks.restart();
             }
@@ -268,6 +408,18 @@ class CanvasUI {
   }
 
   onTouchMove(touches) {
+    if (this.layoutDraft) {
+      for (const t of touches) {
+        const drag = this.layoutDrag;
+        if (!drag || drag.id !== (t.identifier ?? 0)) continue;
+        this.positionTouchButton(drag.button, {
+          x: ((t.clientX ?? t.x) + drag.dx) / this.width,
+          y: ((t.clientY ?? t.y) + drag.dy) / this.height
+        });
+        this.dirty = true;
+      }
+      return;
+    }
     for (const t of touches) {
       const id = t.identifier ?? 0;
       const x = t.clientX ?? t.x ?? 0;
@@ -301,6 +453,10 @@ class CanvasUI {
   }
 
   onTouchEnd(touches) {
+    if (this.layoutDraft) {
+      if (touches.some(t => (t.identifier ?? 0) === this.layoutDrag?.id)) this.finishLayoutDrag();
+      return;
+    }
     for (const t of touches) {
       const id = t.identifier ?? 0;
       if (id === this.stickId) {
@@ -368,13 +524,9 @@ class CanvasUI {
 
     if (this.pulseActions.has('cycleWeapon')) {
       this.pulseActions.delete('cycleWeapon');
-      if (G.weapon && typeof G.weapon.cycle === 'function') {
-        try { G.weapon.cycle(); } catch (e) {}
-      } else if (G.weapon && typeof G.weapon.setWeapon === 'function') {
-        try {
-          const cur = G.weapon.currentId || 0;
-          G.weapon.setWeapon((cur + 1) % 3);
-        } catch (e) {}
+      const inventory = G.weapon;
+      if (inventory?.profiles?.length && typeof inventory.select === 'function') {
+        inventory.select((inventory.selectedIndex + 1) % inventory.profiles.length);
       }
     }
   }
@@ -394,7 +546,9 @@ class CanvasUI {
 
     const state = G.game.state;
     if (state === 'title') {
-      this._renderTitle(ctx, w, h);
+      if (this.layoutDraft) { this.drawTouchLayout(ctx); return; }
+      if (G.modelGallery?.active) this.drawGallery(ctx, G.modelGallery);
+      else this._renderTitle(ctx, w, h);
     } else if (state === 'playing' || state === 'intro') {
       this._renderHUD(ctx, w, h, G);
     } else if (state === 'paused' || state === 'dead' || state === 'complete') {
@@ -630,7 +784,8 @@ class CanvasUI {
 
     // Boss 血条
     const cg = G.level && G.level.cityGameplay;
-    if (cg && cg.bossDefeated === false && cg.bossMaxHp > 0 && cg.bossHp > 0) {
+    const boss = cg?.boss?.state;
+    if (boss?.active && !boss.defeated && boss.hp > 0 && boss.maxHp > 0) {
       const bw = Math.min(260, w * 0.42);
       const bx = (w - bw) / 2;
       const by = st + 30;
@@ -643,7 +798,24 @@ class CanvasUI {
       ctx.fillStyle = 'rgba(236, 232, 225, 0.16)';
       ctx.fillRect(bx + 10, by + 18, bw - 20, 6);
       ctx.fillStyle = C.valorant;
-      ctx.fillRect(bx + 10, by + 18, (bw - 20) * Math.max(0, cg.bossHp / cg.bossMaxHp), 6);
+      ctx.fillRect(bx + 10, by + 18, (bw - 20) * Math.min(1, boss.hp / boss.maxHp), 6);
+    } else if (hud.markers?.length && player.pos) {
+      let target = null;
+      let distance = Infinity;
+      for (const marker of hud.markers) {
+        if (!marker.pos) continue;
+        const meters = Math.hypot(marker.pos.x - player.pos.x, marker.pos.z - player.pos.z);
+        if (meters < distance) { target = marker; distance = meters; }
+      }
+      if (target) {
+        const bearing = Math.atan2(target.pos.x - player.pos.x, player.pos.z - target.pos.z) * 180 / Math.PI;
+        const offset = ((bearing - deg + 540) % 360) - 180;
+        const arrow = offset < -12 ? '◀' : offset > 12 ? '▶' : '◆';
+        ctx.fillStyle = C.plate;
+        ctx.fillRect(compX, st + 25, compW, 18);
+        ctx.fillStyle = C.signalHot;
+        ctx.fillText(arrow + ' ' + (target.label || target.short || '目标') + ' · ' + Math.round(distance) + ' 米', w / 2, st + 38, compW - 8);
+      }
     }
 
     // 无线电 / 系统提示
@@ -680,7 +852,7 @@ class CanvasUI {
     ctx.fillText('/ ' + res, ammoX + 46, st + 25);
     ctx.fillStyle = C.boneDim;
     ctx.font = '10px sans-serif';
-    ctx.fillText(weapon.reloading ? '正在换弹...' : (weapon.name || '零点九式').slice(0, 8), ammoX + 8, st + 40);
+    ctx.fillText(weapon.state === 'reloading' ? '正在换弹...' : (weapon.name || '零点九式').slice(0, 8), ammoX + 8, st + 40);
 
     // 4. 中心准星（锁敌时自动变无畏红！）
     const cx = w / 2;

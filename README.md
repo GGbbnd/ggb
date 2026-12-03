@@ -2,6 +2,8 @@
 
 基于 Three.js（WebGL 2）赛博雨夜 3D FPS 原型改造的**抖音小游戏（路线 A）+ 浏览器双端调试工程**。
 
+打开 `src/web/index.html` 即可游玩。键盘设置在「设置 → 操作与键位」，主菜单的「模型图鉴」可查看三把武器和机甲闸卫。抖音版可在主菜单的「自定义触屏按键」中拖动战斗按钮并保存。
+
 ## 目录结构说明
 
 ```text
@@ -42,11 +44,11 @@
 
 ## 常用脚本命令（PowerShell）
 
-在项目根目录 `E:\项目\游戏\抖音小游戏\霓虹突击` 下运行：
+在本仓库根目录运行：
 
 ```powershell
-# 1. 从 backups\original 重新拆解原始 HTML 到 src\web
-python scripts\extract_from_html.py
+# 1. 将当前网页版打包为可直接打开的 releases/web/zero-breach.html
+python scripts\build_web.py
 
 # 2. 构建抖音小游戏产物到 releases\douyin-minigame 并检查 4MB 包体限制
 python scripts\build_minigame.py
