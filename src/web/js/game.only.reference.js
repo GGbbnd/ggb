@@ -3025,58 +3025,71 @@ function buildCyberStreetLife(i, city, root) {
 
 function createDistrictBoss(i, city, root) {
   const T = i.THREE || lt;
-  function getMat(name, opts) {
-    return city.M(name, Object.assign({triplanar: true, vertexColors: true}, opts || {}));
+  const palette = {
+    carbon: 0x12151c,
+    blueGray: 0x1e2430,
+    magenta: 0xff2e88,
+    cyan: 0x00e5ff,
+    ultraviolet: 0x8a2be2,
+    warning: 0xffd400
+  };
+
+  function armor(name, color, map = null) {
+    const material = new T.MeshStandardMaterial({
+      name, color, map, metalness: .8, roughness: .35, vertexColors: true, envMapIntensity: .72
+    });
+    // A restrained cyan rim remains readable when arena lights are culled.
+    material.onBeforeCompile = shader => {
+      shader.uniforms.mechRim = { value: new T.Color(palette.cyan) };
+      shader.fragmentShader = 'uniform vec3 mechRim;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0);\n' +
+        'outgoingLight += mechRim * rim * 0.022 + diffuseColor.rgb * 0.28;\n#include <opaque_fragment>'
+      );
+    };
+    return material;
   }
-  const tints = new Map();
-  function bindMat(mat, rgb) {
-    tints.set(mat, rgb);
-    return mat;
+
+  function wornArmor() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#12151C';
+    ctx.fillRect(0, 0, 256, 256);
+    // Limit exposed undercoat to the outer quarters of these dedicated panels.
+    let seed = 107;
+    const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    ctx.strokeStyle = '#1E2430';
+    for (let n = 0; n < 54; n++) {
+      const x = rand() * 256, y = rand() * 256;
+      if (x > 48 && x < 208 && y > 52 && y < 204) continue;
+      ctx.lineWidth = 1 + rand() * 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 4 + rand() * 23, y + 1 + rand() * 5);
+      ctx.stroke();
+    }
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    return armor('闩卫-07 / 局部掉漆', 0xffffff, map);
   }
-  // Dedicated local PBR maps. All maps are deterministic and travel inside the HTML.
-  function mechSurface(name,base,metalness,roughness,seed) {
-    const size=512,rand=(()=>{let n=seed;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}})();
-    const maps=[0,1,2].map(()=>{const c=document.createElement('canvas');c.width=c.height=size;return c;});
-    const [albedo,rough,bump]=maps.map(c=>c.getContext('2d'));
-    const data=albedo.createImageData(size,size),rd=rough.createImageData(size,size),bd=bump.createImageData(size,size);
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++) {
-      const p=(y*size+x)*4,n=(rand()-.5)*30;
-      const stain=Math.sin(x*.029+Math.cos(y*.021))*Math.cos(y*.035)*5+Math.sin(y*2.5)*2;
-      for(let k=0;k<3;k++) {data.data[p+k]=base[k]+n+stain;rd.data[p+k]=roughness*255+n*.9+stain*2;bd.data[p+k]=128+n*1.4;}
-      data.data[p+3]=rd.data[p+3]=bd.data[p+3]=255;
-    }
-    albedo.putImageData(data,0,0);rough.putImageData(rd,0,0);bump.putImageData(bd,0,0);
-    for(let n=0;n<220;n++) {
-      const x=rand()*size,y=rand()*size,len=2+rand()*19;
-      albedo.strokeStyle=n%3?'rgba(205,211,214,.22)':'rgba(27,32,38,.44)';albedo.lineWidth=.5+rand();
-      albedo.beginPath();albedo.moveTo(x,y);albedo.lineTo(x+len,y+len*.28);albedo.stroke();
-      bump.strokeStyle='rgba(35,35,35,.2)';bump.lineWidth=.7;bump.beginPath();bump.moveTo(x,y);bump.lineTo(x+len,y+len*.28);bump.stroke();
-    }
-    for(let n=0;n<30;n++) {
-      const x=rand()*size,y=rand()*size,h=20+rand()*90,w=1+rand()*5;
-      const g=albedo.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'rgba(23,28,34,.17)');g.addColorStop(1,'rgba(23,28,34,0)');
-      albedo.fillStyle=g;albedo.fillRect(x,y,w,h);rough.fillStyle='rgba(55,55,55,.23)';rough.fillRect(x,y,w,h);
-    }
-    for(let n=0;n<170;n++) {
-      const x=rand()*size,y=rand()*size,w=.7+rand()*2.1,h=.8+rand()*2.4;
-      albedo.fillStyle='rgba(32,27,27,.48)';albedo.fillRect(x,y,w,h);
-      albedo.fillStyle='rgba(183,177,166,.35)';albedo.fillRect(x+.5,y+h,w*.85,.8);
-      rough.fillStyle='rgba(185,185,185,.3)';rough.fillRect(x,y,w,h);
-    }
-    const tex=maps.map(c=>{const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(4,i.renderer?.capabilities?.getMaxAnisotropy?.()||1);return t;});
-    tex[0].colorSpace=T.SRGBColorSpace;
-    const mat=new T.MeshPhysicalMaterial({name,map:tex[0],roughnessMap:tex[1],bumpMap:tex[2],bumpScale:.021,metalness,roughness:1,clearcoat:.17,clearcoatRoughness:.36,vertexColors:true,envMapIntensity:1.06});
-    return bindMat(mat,[1,1,1]);
+
+  function light(name, color, intensity) {
+    return new T.MeshStandardMaterial({
+      name, color: palette.carbon, emissive: color, emissiveIntensity: intensity,
+      metalness: .35, roughness: .35, vertexColors: true
+    });
   }
-  const hull=mechSurface('ZW07 / graphite frame',[61,68,77],.72,.55,712);
-  const plate=mechSurface('ZW07 / worn ceramic gray',[133,129,127],.58,.61,107);
-  const plateDark=mechSurface('ZW07 / inset panels',[54,54,58],.69,.57,920);
-  const rust=mechSurface('ZW07 / worn edge steel',[96,99,102],.8,.52,174);
-  const galv=mechSurface('ZW07 / machined steel',[157,170,182],.88,.3,412);
-  const oil=bindMat(new T.MeshStandardMaterial({color:0x20262c,roughness:.77,metalness:.08,vertexColors:true}),[1,1,1]);
-  const soot=bindMat(new T.MeshStandardMaterial({color:0x121820,roughness:.88,metalness:.05,vertexColors:true}),[1,1,1]);
-  const stencil=plateDark;
-  const hazard=bindMat(getMat('hazard_stripes'),[.85,.8,.58]);
+
+  const hull = armor('闩卫-07 / 炭黑装甲', palette.carbon);
+  const plate = hull;
+  const plateDark = armor('闩卫-07 / 冷灰蓝装甲', palette.blueGray);
+  const worn = wornArmor();
+  const rust = hull, galv = plateDark, oil = hull, soot = hull;
+  const hazard = new T.MeshBasicMaterial({name: '闩卫-07 / 工业黄警示', color: palette.warning, toneMapped: false});
+  const magenta = light('闩卫-07 / 品红信号', palette.magenta, 3.05);
+  const cyan = light('闩卫-07 / 青色管路', palette.cyan, 2.5);
+  const purple = light('闩卫-07 / 紫外装饰', palette.ultraviolet, 2.5);
 
   function paintColor(geo, rgb) {
     if (!geo || !rgb) return;
@@ -3092,12 +3105,14 @@ function createDistrictBoss(i, city, root) {
     }
     geo.setAttribute("color", new T.BufferAttribute(arr, 3));
   }
-  const coreMat = new T.MeshStandardMaterial({color: 0x071315, emissive: 0x163e40, emissiveIntensity: .55, roughness: .32, metalness: .45});
-  const coreHot = new T.MeshStandardMaterial({color: 0x140c08, emissive: 0xff8f32, emissiveIntensity: 2.1, roughness: .28, metalness: .4});
-  const eyeMat = new T.MeshStandardMaterial({color: 0x0a0808, emissive: 0x3a1510, emissiveIntensity: .22, roughness: .35, metalness: .4});
-  const eyeLive = new T.MeshStandardMaterial({color: 0x070c0d, emissive: 0x39ded5, emissiveIntensity: 2.0, roughness: .28, metalness: .5});
-  const heatGlow = new T.MeshStandardMaterial({color: 0x1a1210, emissive: 0x4a2214, emissiveIntensity: .28, roughness: .8, metalness: .2});
-  const boltMat = new T.MeshStandardMaterial({color: 0x0c1a1c, emissive: 0x3a6a68, emissiveIntensity: 1.6, roughness: .25, metalness: .35});
+  const coreMat = cyan;
+  const coreBright = light('闩卫-07 / 反应堆外环', palette.cyan, 3.35);
+  const coreHot = magenta;
+  const eyeMat = hull;
+  const eyeLive = light('闩卫-07 / 光学校正器', palette.cyan, 3.4);
+  const scanMat = light('闩卫-07 / 面罩扫线', palette.magenta, 4);
+  const heatGlow = cyan;
+  const boltMat = magenta;
 
   const HOME = new T.Vector3(112, 0, 0);
   const MAX_HP = 1650;
@@ -3119,7 +3134,7 @@ function createDistrictBoss(i, city, root) {
 
   const joints = {};
   function mesh(geo, material, parent, x, y, z, rx, ry, rz, name, cast=true) {
-    paintColor(geo, tints.get(material) || [1, 1, 1]);
+    paintColor(geo, [1, 1, 1]);
     const obj = new T.Mesh(geo, material);
     obj.position.set(x, y, z);
     if (rx) obj.rotation.x = rx;
@@ -3138,7 +3153,7 @@ function createDistrictBoss(i, city, root) {
   }
   function cyl(parent, material, rTop, rBot, h, x, y, z, axis, segs=8, name) {
     const geo = new T.CylinderGeometry(rTop, rBot, h, segs);
-    paintColor(geo, tints.get(material) || [1, 1, 1]);
+    paintColor(geo, [1, 1, 1]);
     const obj = new T.Mesh(geo, material);
     if (axis === "x") obj.rotation.z = Math.PI / 2;
     if (axis === "z") obj.rotation.x = Math.PI / 2;
@@ -3153,7 +3168,7 @@ function createDistrictBoss(i, city, root) {
     const dx = bx - ax, dy = by - ay, dz = bz - az;
     const len = Math.hypot(dx, dy, dz);
     const geo = new T.CylinderGeometry(r, r, len, 5);
-    paintColor(geo, tints.get(material) || [1, 1, 1]);
+    paintColor(geo, [1, 1, 1]);
     const obj = new T.Mesh(geo, material);
     obj.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
     obj.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(dx, dy, dz).normalize());
@@ -3253,26 +3268,23 @@ function createDistrictBoss(i, city, root) {
   for(let n=0;n<3;n++)cast(torso,n%2?hull:plateDark,'wedge',2.3-n*.22,.4,.32,0,.38-n*.29,1.05,{pitch:.16,edge:.05});
   for(const side of [-1,1]) {
     cast(torso,plate,'chest',1.5,2.13,.78,side*1.97,1.71,.91,{yaw:side*.3,roll:-side*.17,mirror:side});
-    vents(torso,.24,1.02,side*2.28,1.46,1.36,7);
+    vents(torso,.24,1.02,side*2.28,1.46,1.36,7,true);
     piston(torso,side*1.03,-.11,.79,side*2.22,1.99,.64,.12);
   }
   cyl(torso,soot,.86,.86,.36,0,CORE_LOCAL.y,1.22,'z',30);
-  const core=cyl(torso,coreMat,.6,.6,.15,0,CORE_LOCAL.y,CORE_LOCAL.z,'z',32,'core');
-  const coreInner=cyl(torso,coreHot,.24,.24,.10,0,CORE_LOCAL.y,1.66,'z',24,'core-inner');
-  const copper=new T.MeshStandardMaterial({color:0x99633c,metalness:.78,roughness:.36,vertexColors:true});
-  for(const [radius,tube,material,z] of [[.72,.09,hull,1.53],[.57,.041,galv,1.61],[.335,.042,copper,1.68]]) {
-    mesh(new T.TorusGeometry(radius,tube,8,36),material,torso,0,CORE_LOCAL.y,z);
-  }
-  for(let n=0;n<12;n++) {
-    const a=n*Math.PI/6,x=Math.cos(a),y=Math.sin(a);
-    part(torso,n%2?copper:rust,.08,.17,.05,x*.43,CORE_LOCAL.y+y*.43,1.64,null,0,0,a-Math.PI/2);
-    cyl(torso,rust,.035,.035,.03,x*.7,CORE_LOCAL.y+y*.7,1.62,'z',6);
-  }
+  const core = mesh(new T.TorusGeometry(.57,.055,8,48),coreMat,torso,0,CORE_LOCAL.y,1.73,0,0,0,'core');
+  const coreInner = mesh(new T.TorusGeometry(.365,.071,8,48),coreHot,torso,0,CORE_LOCAL.y,1.76,0,0,0,'core-inner');
+  core.userData.galleryMaterial = coreBright;
+  coreInner.userData.galleryMaterial = coreHot;
+  cyl(torso,soot,.32,.32,.04,0,CORE_LOCAL.y,1.72,'z',32);
+  mesh(new T.TorusGeometry(.72,.09,8,36),hull,torso,0,CORE_LOCAL.y,1.57);
+  const copper = plateDark;
+  part(torso,hazard,.35,.052,.028,0,.51,1.95,'chest-warning');
   const shutters=[];
   for(const side of [-1,1]) {
     const sh=new T.Group();sh.name='reactor-shutter';sh.position.set(side*.57,CORE_LOCAL.y,1.81);torso.add(sh);
     cast(sh,plate,'chest',1.25,1.93,.32,side*.06,.14,0,{mirror:side,roll:-side*.10,splay:-side*.16});
-    cast(sh,hazard,'wedge',.91,.31,.025,side*.05,-.48,.19,{roll:-side*.11,edge:.01});
+    sh.userData.galleryOpenX = side * 1.52;
     bolts(sh,[[-.37,.61,.19],[.37,.61,.18],[-.4,-.25,.18],[.42,-.24,.2]],.046);
     shutters.push({side,group:sh});
   }
@@ -3280,7 +3292,7 @@ function createDistrictBoss(i, city, root) {
   cast(torso,hull,'chest',3.3,2.54,1.26,0,1.86,-1.59,{edge:.15});
   const radiator=new T.Group();radiator.rotation.y=Math.PI;radiator.position.set(0,0,-2.31);torso.add(radiator);
   cast(radiator,plateDark,'wedge',2.64,1.85,.20,0,2.04,0);
-  for(let n=0;n<15;n++)part(radiator,n%2?galv:rust,.052,1.36,.27,(n-7)*.147,2.06,.16,null,0,.1);
+  for(let n=0;n<15;n++)part(radiator,n%4===1?purple:galv,.052,1.36,.27,(n-7)*.147,2.06,.16,null,0,.1);
   cast(radiator,plate,'wedge',1.65,.81,.16,0,.73,.15);
   bolts(radiator,[[-.56,.9,.25],[.56,.9,.25],[-.53,.51,.25],[.53,.51,.25]]);
   for(const side of [-1,1]) {
@@ -3298,22 +3310,27 @@ function createDistrictBoss(i, city, root) {
   cast(head,soot,'wedge',1.32,.32,.24,0,.51,.71,{pitch:.12,edge:.035});
   const eyeL=part(head,eyeMat,.49,.080,.027,-.27,.54,.93,'eye-l',0,-.12,-.095);
   const eyeR=part(head,eyeMat,.49,.080,.027,.27,.54,.93,'eye-r',0,.12,.095);
+  eyeL.userData.galleryMaterial = eyeLive;
+  eyeR.userData.galleryMaterial = eyeLive;
+  const scan = part(head,scanMat,1.03,.067,.019,0,.57,1.13,'visor-scan');
+  scan.castShadow = false;
+  scan.userData.visorScan = true;
   for(const side of [-1,1])cast(head,plate,'wedge',.36,.57,.74,side*.68,.43,.39,{roll:-side*.2,yaw:side*.28,edge:.055});
   function shoulderStencil(parent) {
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=80;
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#26262a';ctx.font='bold 58px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('ZW-07',128,43);
+    const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='bold 44px Consolas, monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('闩卫-07',128,43);
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
     const mark=new T.Mesh(new T.PlaneGeometry(1.26,.39),new T.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.68,polygonOffset:true,polygonOffsetFactor:-2}));
-    mark.position.set(0,-.10,.612);parent.add(mark);
+    mark.position.set(0,-.10,.64);parent.add(mark);
   }
   function makeArm(side) {
     const root=new T.Group();root.position.set(side*3.24,2.2,0);torso.add(root);
     hinge(root,0,0,.01,.65,1.15);
     const shoulder=new T.Group();shoulder.position.set(side*.23,.42,.57);shoulder.rotation.set(-.21,side*.20,-side*.22);root.add(shoulder);
     cast(shoulder,hull,'shoulder',2.69,1.72,1.44,0,0,-.42,{mirror:side,edge:.11});
-    cast(shoulder,plate,'shoulder',2.13,1.52,.69,-side*.13,.07,.04,{mirror:side,splay:-side*.08,edge:.095});
+    cast(shoulder,worn,'shoulder',2.13,1.52,.69,-side*.13,.07,.04,{mirror:side,splay:-side*.08,edge:.095});
     cast(shoulder,plate,'wedge',1.78,.61,1.49,-side*.07,.66,-.31,{edge:.075,pitch:-.16});
-    cast(shoulder,plateDark,'wedge',1.38,.14,.048,-side*.17,.49,.515,{roll:-side*.17,edge:.019});
+    cast(shoulder,purple,'wedge',1.17,.065,.03,-side*.17,.38,.585,{roll:-side*.17,edge:.013});
     cast(shoulder,plate,'wedge',1.07,.32,.13,-side*.23,.60,.46,{roll:-side*.17,edge:.046});
     cast(shoulder,rust,'wedge',.62,.29,.10,side*.79,-.43,.50,{roll:-side*.34,edge:.04});
     bolts(shoulder,[[-.75,.32,.56],[.73,.3,.56],[-.73,-.35,.56],[.72,-.36,.56]]);
@@ -3324,6 +3341,7 @@ function createDistrictBoss(i, city, root) {
     piston(upper,side*.48,-.35,.54,side*.61,-2.51,.42,.175);
     hose(upper,[[side*.63,-.13,.08],[side*.84,-.66,.08],[side*.73,-1.42,.08],[side*.58,-2.53,-.06]],.083);
     const elbow=new T.Group();elbow.position.y=-2.95;upper.add(elbow);hinge(elbow,0,0,0,.49,1.19);
+    cable(elbow,cyan,side*.54,.35,.40,side*.70,-.22,.43,.056);
     const fore=new T.Group();fore.position.y=-.2;elbow.add(fore);
     const fist=new T.Group();fist.position.set(0,-2.55,.1);fore.add(fist);
     if(side<0) {
@@ -3332,6 +3350,7 @@ function createDistrictBoss(i, city, root) {
       piston(fore,-.57,-.21,-.12,-.62,-2.17,.34,.095);
       hinge(fist,0,.09,.03,.37,.95);
       cast(fist,hull,'wedge',1.23,.64,.83,0,-.29,.19);
+      cast(fist,magenta,'wedge',.32,.17,.019,-.35,-.28,.663,{roll:.26,edge:.008});
       for(const finger of [-1,1]) {
         const jaw=new T.Group();jaw.position.set(finger*.51,-.61,.25);jaw.rotation.z=finger*.095;fist.add(jaw);
         cast(jaw,hull,'jaw',.85,1.53,.64,finger*.17,-.43,.03,{mirror:finger,edge:.055});
@@ -3368,34 +3387,32 @@ function createDistrictBoss(i, city, root) {
     hose(thigh,[[side*.61,-.28,-.52],[side*1.01,-.82,-.55],[side*.98,-1.84,-.48],[side*.62,-2.8,-.37]],.09);
     const knee=new T.Group();knee.position.y=-3.4;thigh.add(knee);hinge(knee,0,0,0,.65,1.4);
     cast(knee,plateDark,'wedge',1.13,1.12,.48,0,.04,.63,{pitch:.09});
-    cast(knee,plate,'wedge',.79,.79,.18,0,.08,.87,{edge:.06});
+    cast(knee,worn,'wedge',.79,.79,.18,0,.08,.87,{edge:.06});
+    part(knee,magenta,.50,.041,.019,0,.18,1.044,'knee-accent',0,0,-side*.13);
     const shin=new T.Group();shin.position.y=-.12;knee.add(shin);
     cast(shin,hull,'wedge',1.24,2.65,1.03,0,-1.55,-.15,{pitch:-.11});
-    cast(shin,plate,'shin',1.69,1.55,.58,side*.13,-1.28,.58,{roll:side*.14,yaw:side*.16,pitch:.12,edge:.10,mirror:side});
-    cast(shin,plate,'wedge',.88,1.72,1.2,side*.63,-1.79,-.05,{roll:side*.24,edge:.08});
+    cast(shin,plateDark,'shin',1.69,1.55,.58,side*.13,-1.28,.58,{roll:side*.14,yaw:side*.16,pitch:.12,edge:.10,mirror:side});
+    cast(shin,plateDark,'wedge',.88,1.72,1.2,side*.63,-1.79,-.05,{roll:side*.24,edge:.08});
     vents(shin,.58,.28,side*.18,-1.58,1.01,4);
     cast(shin,plateDark,'wedge',.49,.59,.065,side*.36,-.94,.97,{roll:side*.19,edge:.024});
     bolts(shin,[[.55,-1.03,1.02],[-.54,-1.21,1.02],[.39,-1.9,1.01]]);
     for(const s of [-1,1])piston(shin,s*.52,-.46,-.35,s*.55,-3.12,.36,.145);
     const foot=new T.Group();foot.position.set(0,-3.25,.3);shin.add(foot);
     hinge(foot,0,.62,-.3,.45,1.21);
+    part(foot,hazard,.54,.052,.032,0,.85,.84,'ankle-warning',-.12);
     cast(foot,hull,'wedge',2.15,.64,2.74,0,.3,-.06,{edge:.09});
-    cast(foot,plate,'wedge',2.03,.69,1.18,0,.54,-.68,{edge:.09});
+    cast(foot,plateDark,'wedge',2.03,.69,1.18,0,.54,-.68,{edge:.09});
     for(const toe of [-1,0,1]) {
       cast(foot,soot,'wedge',.70,.33,1.44,toe*.76,.14,1.05,{edge:.055});
-      cast(foot,plate,'shin',.69,.68,1.35,toe*.76,.45,1.05,{edge:.067,pitch:.10});
-      cast(foot,toe===0?plateDark:hazard,'wedge',.49,.21,.026,toe*.76,.39,1.78,{edge:.015});
+      cast(foot,worn,'shin',.69,.68,1.35,toe*.76,.45,1.05,{edge:.067,pitch:.10});
+      cast(foot,plateDark,'wedge',.49,.21,.026,toe*.76,.39,1.78,{edge:.015});
     }
     return {hip,thigh,knee,shin,foot};
   }
   joints.legL=makeLeg(-1);joints.legR=makeLeg(1);
 
   // Contrast large cast armor with exposed joints and nested smaller mechanisms.
-  const brushed = new T.MeshStandardMaterial({color:0x626975,metalness:.87,roughness:.38,vertexColors:true});
-  const titanium = new T.MeshStandardMaterial({color:0x9d9791,metalness:.69,roughness:.44,vertexColors:true});
-  const ceramic = new T.MeshStandardMaterial({color:0x464a52,metalness:.45,roughness:.53,vertexColors:true});
-  const amber = new T.MeshStandardMaterial({color:0x743d22,emissive:0xff6920,emissiveIntensity:1.8,metalness:.33,roughness:.4,vertexColors:true});
-  const oxide = new T.MeshStandardMaterial({color:0x645046,metalness:.75,roughness:.57,vertexColors:true});
+  const brushed = plateDark, titanium = hull, ceramic = plateDark, oxide = hull;
 
   function vane(parent, profile, material, width, height, depth, x, y, z, options={}) {
     cast(parent,material===brushed?oxide:plateDark,profile,width*1.08,height*1.06,depth*.55,x,y,z-.065,{...options,edge:.035});
@@ -3497,7 +3514,7 @@ function createDistrictBoss(i, city, root) {
     vane(cannon,'shin',plate,.58,1.18,.40,side*.78,.35,.68,{roll:-side*.27,yaw:side*.32,mirror:side});
     vane(cannon,'wedge',brushed,.44,.64,.32,side*.78,1.26,.68,{roll:side*.25,yaw:side*.37});
     for(let n=0;n<3;n++)cyl(cannon,n===1?oxide:brushed,.292,.292,.043,side*.29,-1.10-n*.10,.12,'y',24);
-    for(let n=0;n<4;n++)part(cannon,amber,.11,.046,.035,side*.46,.02+n*.16,.91,null,0,0,-side*.25);
+    for(let n=0;n<3;n++)part(cannon,magenta,.10,.038,.035,side*.46,.04+n*.16,.97,null,0,0,-side*.25);
   }
   vane(cannon,'wedge',ceramic,.85,.36,.12,0,.94,.96,{roll:.12});
   fasteners(cannon,[[-.28,.93,1.045],[.26,1.00,1.045]]);
@@ -3506,7 +3523,7 @@ function createDistrictBoss(i, city, root) {
   for(const side of [-1,1]) {
     vane(radiator,'shin',plate,.53,1.63,.29,side*1.3,1.89,.20,{roll:side*.16,mirror:side});
     vane(radiator,'wedge',brushed,.71,.43,.23,side*.78,2.80,.20,{roll:side*.15});
-    linePack(radiator,[[side*.95,1.64,.21],[side*1.15,1.11,.44],[side*.90,.62,.47],[side*.44,.54,.41]],3,.079,[copper,oxide,brushed]);
+    linePack(radiator,[[side*.95,1.64,.21],[side*1.15,1.11,.44],[side*.90,.62,.47],[side*.44,.54,.41]],3,.079,[cyan,oxide,brushed]);
     const servicePanel=new T.Group();servicePanel.position.set(side*.94,.40,.30);servicePanel.rotation.z=side*.19;radiator.add(servicePanel);
     vents(servicePanel,.35,.29,0,0,0,4);
     fasteners(radiator,[[side*.83,2.78,.35],[side*.67,.83,.29],[side*1.21,1.44,.386]]);
@@ -3529,7 +3546,7 @@ function createDistrictBoss(i, city, root) {
   // Rigid pieces share one draw batch per material and joint while the hierarchy stays articulated.
   function mergeRigidParts(parent) {
     for(const child of [...parent.children])if(child.isGroup)mergeRigidParts(child);
-    const skip=new Set([core,coreInner,eyeL,eyeR]);
+    const skip=new Set([core,coreInner,eyeL,eyeR,scan]);
     const batches=new Map();
     for(const child of [...parent.children]) {
       if(!child.isMesh||child.children.length||skip.has(child)||Array.isArray(child.material))continue;
@@ -3563,10 +3580,10 @@ function createDistrictBoss(i, city, root) {
     }
   }
   mergeRigidParts(group);
-  const dangerMaterial=new T.MeshBasicMaterial({color:0xffb04c,transparent:true,opacity:.22,depthWrite:false,side:T.DoubleSide});
+  const dangerMaterial=new T.MeshBasicMaterial({color:palette.magenta,transparent:true,opacity:.22,depthWrite:false,side:T.DoubleSide});
   const dangerRing=new T.Mesh(new T.RingGeometry(.92,1,40),dangerMaterial);
   dangerRing.rotation.x=-Math.PI/2;dangerRing.visible=false;dangerRing.renderOrder=5;root.add(dangerRing);
-  const aimMaterial=new T.MeshBasicMaterial({color:0xffa15a,transparent:true,opacity:.4,depthWrite:false});
+  const aimMaterial=new T.MeshBasicMaterial({color:palette.magenta,transparent:true,opacity:.4,depthWrite:false});
   const aimBeam=new T.Mesh(new T.CylinderGeometry(.026,.026,1,5),aimMaterial);
   aimBeam.visible=false;root.add(aimBeam);
 
@@ -3742,7 +3759,7 @@ function createDistrictBoss(i, city, root) {
       hudEl = document.createElement("div");
       hudEl.id = "h-boss";
       hudEl.className = "h-boss";
-      hudEl.innerHTML = '<div class="h-boss-k">主控机甲 · 闸卫</div><div class="h-boss-bar"><i></i></div><div class="h-boss-h">射击胸口核心</div>';
+      hudEl.innerHTML = '<div class="h-boss-k">主控机甲 · 闩卫</div><div class="h-boss-bar"><i></i></div><div class="h-boss-h">射击胸口核心</div>';
       host.appendChild(hudEl);
     }
     return hudEl;
@@ -3943,7 +3960,7 @@ function createDistrictBoss(i, city, root) {
     i.hud?.warn?.("主控机甲从空中降下", 3.6);
     i.hud?.setObjective?.("主控机甲即将落地 · 做好掩护");
     if (i.hud?.setMarkers && i.level?.extraction) {
-      i.hud.setMarkers([{id:"boss", short:"闸卫", label:"主控机甲 · 闸卫", pos: group.position, kind:"boss"}]);
+      i.hud.setMarkers([{id:"boss", short:"闩卫", label:"主控机甲 · 闩卫", pos: group.position, kind:"boss"}]);
     }
   }
 
@@ -3962,8 +3979,8 @@ function createDistrictBoss(i, city, root) {
     blastFx(group.position, 1.6);
     heavyShake(.7);
     i.events.emit("enemy:killed", {type: "boss", pos: group.position.clone(), enemy: {type: "boss"}});
-    i.hud?.warn?.("闸卫已倒下", 3.2);
-    i.hud?.radio?.("闸卫已倒下。东侧撤离通道打开——前往青色区域，守住十五秒！", 5);
+    i.hud?.warn?.("闩卫已倒下", 3.2);
+    i.hud?.radio?.("闩卫已倒下。东侧撤离通道打开——前往青色区域，守住十五秒！", 5);
     i.hud?.setObjective?.("前往东侧撤离区");
     i.hud?.message?.("撤离区已开放", 3);
     if (i.hud?.setMarkers && i.level?.extraction) {
@@ -4031,7 +4048,7 @@ function createDistrictBoss(i, city, root) {
       if (state.coreWindow > 280 && state.action !== "stagger" && state.action !== "intro") {
         state.coreWindow = 0;
         begin("stagger");
-        i.hud?.message?.("核心过载 · 闸卫短暂停滞", 2);
+        i.hud?.message?.("核心过载 · 闩卫短暂停滞", 2);
       }
     }
     i.events.emit("player:hitEnemy", {enemy:{type:"boss"},part:kind,killed:state.hp<=0,weak:kind==="weak"});
@@ -4102,8 +4119,8 @@ function createDistrictBoss(i, city, root) {
         landingFx();
         state.active = true;
         setHud(true, 1, "射击胸口核心");
-        i.hud?.setObjective?.("击败主控机甲 · 闸卫");
-        i.hud?.message?.("闸卫已落地——射击胸口核心", 2.2);
+        i.hud?.setObjective?.("击败主控机甲 · 闩卫");
+        i.hud?.message?.("闩卫已落地——射击胸口核心", 2.2);
         begin("intro");
       }
       return;
@@ -4153,7 +4170,7 @@ function createDistrictBoss(i, city, root) {
     if (state.action === "stagger") {
       torso.rotation.x = .28;
       head.rotation.x = -.15;
-      core.material = coreHot;
+      core.material = coreBright;
       plantFeet();
       if (t > 2.3) { core.material = coreMat; begin("idle"); }
       return;
@@ -4341,7 +4358,8 @@ function createDistrictBoss(i, city, root) {
     state.coreExposure+=(target-state.coreExposure)*(1-Math.exp(-dt*7));
     for(const shutter of shutters)shutter.group.position.x=shutter.side*(.57+state.coreExposure*.7);
     if(state.active&&state.alive) {
-      core.material=state.coreExposure>.5||state.coreFlash>0?coreHot:coreMat;
+      core.material=state.coreExposure>.5||state.coreFlash>0?coreBright:coreMat;
+      scan.position.y=.57+Math.sin((i.time?.t||0)*3.2)*.034;
       coreInner.scale.setScalar(1+state.coreFlash*.65+Math.sin((i.time?.t||0)*5)*.035);
     }
     state.gunRecoil=Math.max(0,state.gunRecoil-dt*6);
@@ -4358,7 +4376,7 @@ function createDistrictBoss(i, city, root) {
     }
     for(const leg of [joints.legL,joints.legR]) {leg.hip.rotation.set(0,0,0);leg.thigh.rotation.x=-.04;leg.knee.rotation.x=.1;leg.shin.rotation.set(0,0,0);}
     plantFeet();core.material=coreMat;coreInner.material=coreHot;eyeL.material=eyeLive;eyeR.material=eyeLive;
-    for(const sh of shutters)sh.group.position.x=sh.side*1.03;
+    for(const sh of shutters)sh.group.position.x=sh.side*1.52;
     hideBoxes();
   }
 
@@ -4384,7 +4402,7 @@ function createDistrictBoss(i, city, root) {
       if (state.hintClock <= 0) {
         state.hintClock = .3;
         const pct = Math.max(0, Math.ceil(state.hp / MAX_HP * 100));
-        i.hud?.setObjective?.("击败闸卫 · 耐久 " + pct + "%");
+        i.hud?.setObjective?.("击败闩卫 · 耐久 " + pct + "%");
         setHud(true,state.hp/MAX_HP,state.coreExposure>.55?"核心暴露 · 集中火力":"装甲闭合 · 蓄力时核心会暴露");
       }
     }
@@ -4551,7 +4569,7 @@ function buildCyberArena(i, city, root) {
     allowExtraction() {
       if(!boss.state.defeated) {
         const now=i.time&&i.time.t||0;
-        if(now-extractHintAt>2.6){extractHintAt=now;i.hud?.message?.("先摧毁闸卫机甲，再进入撤离区",2.6);}
+        if(now-extractHintAt>2.6){extractHintAt=now;i.hud?.message?.("先摧毁闩卫机甲，再进入撤离区",2.6);}
         return false;
       }
       if(!defenseStarted) {
@@ -5252,7 +5270,7 @@ function createCampaign(i, city, root, regions, arena) {
       if(!enteredRegion)return [{id:"east-entry",short:"能源",label:"能源区入口",pos:eastEntry,kind:"relay"}];
       return valves.filter(item=>item.alive).map((item,index)=>({id:"valve-"+index,short:"阀门",label:"射击冷却阀",pos:item.pos.clone().setY(item.pos.y+.8),kind:"relay"}));
     }
-    if(phase==="boss")return [{id:"boss",short:"闸卫",label:"主控机甲",pos:arena.boss.bossPos,kind:"boss"}];
+    if(phase==="boss")return [{id:"boss",short:"闩卫",label:"主控机甲",pos:arena.boss.bossPos,kind:"boss"}];
     return [{id:"extract",short:"撤离",label:"最终撤离区",pos:i.level.extraction.pos,kind:"extract"}];
   }
   function objectiveText() {
@@ -7286,7 +7304,7 @@ function createProfileWeapon(i,profile){
       <div class="m-title-main">
         <div class="m-eyebrow"><span class="m-tag">PROTOCOL // 00</span><span>零点协议特工</span><span class="m-dim">第七街区 · 00:00</span></div>
         <h1 class="m-word">零点突袭<span class="m-subtitle">ZERO BREACH // 霓虹协议</span></h1>
-        <p class="m-premise">雨幕笼罩雾港。穿过霓虹街区，夺回物流数据，潜入能源熔炉。切断供能，迎战主控机甲「闸卫」，打通最后的撤离路线。</p>
+        <p class="m-premise">雨幕笼罩雾港。穿过霓虹街区，夺回物流数据，潜入能源熔炉。切断供能，迎战主控机甲「闩卫」，打通最后的撤离路线。</p>
         <div class="nr-mission-strip" aria-label="三关战役"><span><b>ACT 01 · DISTRICT 07</b>霓虹城区</span><span><b>ACT 02 · NORTH LOGISTICS</b>北区物流</span><span><b>ACT 03 · ENERGY CORE</b>能源熔炉</span></div>
         <div class="m-actions">
           <button class="btn primary" data-act="deploy">启动突袭</button>
@@ -7325,7 +7343,7 @@ function createProfileWeapon(i,profile){
 
     <section class="m-screen m-card m-debrief" data-s="complete" aria-label="行动简报">
       <div class="m-k">第七街区 · 行动简报</div>
-      <h2 class="m-h">闸卫已摧毁，霓虹城区解除封锁</h2>
+      <h2 class="m-h">闩卫已摧毁，霓虹城区解除封锁</h2>
       <div class="m-rating"><span>行动评级</span><b data-f="rating">干净利落</b></div>
       <dl class="m-stats">
         <div><dt>用时</dt><dd data-f="time">00:00</dd></div>
@@ -7346,7 +7364,7 @@ function createProfileWeapon(i,profile){
         <button class="btn small" data-act="close-panel">关闭</button>
       </header>
       <div class="panel-b about-copy" data-pane="about" hidden>
-<h3>零点突袭 · ZERO BREACH</h3><p>在雨夜中的雾港完成三幕连续战术战役：切断城区中继、回收并上传物流数据、关闭能源工厂的冷却阀，最终击败主控机甲「闸卫」并撤离。</p><p>本版强化了工业结构、雨夜材质、远景高架列车、环境蒸汽与战斗弹孔。全部模型和纹理由代码生成，可单文件离线运行。</p><p>首次进入使用设备自动画质；可在设置中切换低、中、高、极高。性能不足时会自动调整渲染分辨率。手机请使用系统浏览器横屏打开，需要 WebGL 2 支持。</p></div>
+<h3>零点突袭 · ZERO BREACH</h3><p>在雨夜中的雾港完成三幕连续战术战役：切断城区中继、回收并上传物流数据、关闭能源工厂的冷却阀，最终击败主控机甲「闩卫」并撤离。</p><p>本版强化了工业结构、雨夜材质、远景高架列车、环境蒸汽与战斗弹孔。全部模型和纹理由代码生成，可单文件离线运行。</p><p>首次进入使用设备自动画质；可在设置中切换低、中、高、极高。性能不足时会自动调整渲染分辨率。手机请使用系统浏览器横屏打开，需要 WebGL 2 支持。</p></div>
       <div class="panel-b" data-pane="settings">
         <div class="row"><label id="l-q">画面质量</label>
           <div class="seg" role="group" aria-labelledby="l-q">${dM.map(U=>`<button data-q="${U}" aria-pressed="false">${({low:"低",medium:"中",high:"高",ultra:"极高"})[U]}</button>`).join("")}</div></div>
@@ -7370,7 +7388,7 @@ function createProfileWeapon(i,profile){
     </div>
 
     <div class="loc-card" aria-hidden="true"><i></i><b>霓虹城区 · 第七街区 · 00:00</b><span>零点协议特工 · 单兵突入，无后方支援</span></div>
-  `,t.appendChild(s);setupKeyEditor(s);let o=U=>s.querySelector(U),r=U=>[...s.querySelectorAll(U)],a=o(".panel"),l=o(".loc-card"),c=U=>s.querySelector(`[data-f="${U}"]`),u=o("#s-sens"),h=o("#s-vol"),f=o("#s-fov"),p="none",d=null;function v(U){if((!U||U==="sens")&&(i.input.sensitivity=n.sens),(!U||U==="invertY")&&(i.input.invertY=n.invertY),!U||U==="volume")try{i.audio&&i.audio.setVolume&&i.audio.setVolume(n.volume)}catch(T){console.error(T)}if((!U||U==="fov")&&i.player&&i.player.setFov&&i.player.setFov(n.fov),U==="quality"||!U&&n.quality!=="auto"&&!i.params.shot&&!i.params.q&&n.quality!==(i.quality&&i.quality.name)){let T=Pr[n.quality];if(T)try{i.render&&i.render.setQuality?i.render.setQuality({...T}):i.quality={...T}}catch(D){console.error("[game] setQuality failed",D)}}}function g(){let U=n.quality==="auto"?i.quality&&i.quality.name:n.quality;for(let D of r(".seg button"))D.setAttribute("aria-pressed",String(D.dataset.q===U));u.value=n.sens,h.value=Math.round(n.volume*100),f.value=n.fov,o('[data-o="sens"]').textContent=n.sens.toFixed(2)+"\xD7",o('[data-o="vol"]').textContent=Math.round(n.volume*100)+"%",o('[data-o="fov"]').textContent=Math.round(n.fov)+"\xB0";let T=o('[data-act="invert"]');T.setAttribute("aria-pressed",String(n.invertY)),T.querySelector("span").textContent=n.invertY?"开启":"关闭",c("qnote").textContent=n.quality==="auto"?`已根据设备自动选择画质（${({low:"低",medium:"中",high:"高",ultra:"极高"})[U]||"默认"}），运行不流畅时可降低画质。`:"画质设置立即生效；阴影和反射需要片刻重新生成。"}u.addEventListener("input",()=>{n.sens=+u.value,v("sens"),g(),Wf(n)}),h.addEventListener("input",()=>{n.volume=+h.value/100,v("volume"),g(),Wf(n)}),f.addEventListener("input",()=>{n.fov=+f.value,v("fov"),g(),Wf(n)});let x=o('[data-row="fs"]'),y=o("#fs-t"),b=()=>document.fullscreenElement||document.webkitFullscreenElement||null,m=document.getElementById("app")||document.documentElement;m&&(m.requestFullscreen||m.webkitRequestFullscreen)&&document.fullscreenEnabled!==!1&&document.webkitFullscreenEnabled!==!1||(x.hidden=!0);function _(){y.textContent="当前环境不支持全屏"}function M(){try{if(b()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}let U=(m.requestFullscreen||m.webkitRequestFullscreen).call(m);U&&U.catch&&U.catch(_)}catch{_()}}let E=()=>{y.textContent=b()?"退出全屏":"进入全屏"};document.addEventListener("fullscreenchange",E),document.addEventListener("webkitfullscreenchange",E);function w(U){d=document.activeElement,a.hidden=!1,s.classList.add("panel-open"),z(U||"settings");try{a.focus({preventScroll:!0})}catch{}}function S(){return a.hidden?!1:(a.hidden=!0,s.classList.remove("panel-open"),d&&d.focus&&s.contains(d)?d.focus():H(),!0)}function z(U){for(let T of r(".tab"))T.setAttribute("aria-selected",String(T.dataset.tab===U));for(let T of r(".panel-b"))T.hidden=T.dataset.pane!==U}function H(){let U=s.querySelector(`.m-screen[data-s="${p}"] .btn.primary`);if(U)try{U.focus({preventScroll:!0})}catch{}}s.addEventListener("click",U=>{let T=U.target.closest("button");if(!T||!s.contains(T))return;if(i.events.emit("ui:click",{}),T.dataset.q){n.quality=T.dataset.q,v("quality"),g(),Wf(n);return}if(T.dataset.tab){z(T.dataset.tab);return}let D=T.dataset.act;D==="about"?w("about"):D==="settings"?w("settings"):D==="controls"?w("controls"):D==="close-panel"?S():D==="invert"?(n.invertY=!n.invertY,v("invertY"),g(),Wf(n)):D==="fullscreen"?M():D&&e[D]&&e[D](U)}),s.addEventListener("mouseover",U=>{let T=U.target.closest("button");T&&U.relatedTarget&&!T.contains(U.relatedTarget)&&i.events.emit("ui:hover",{})}),s.addEventListener("keydown",U=>{if(U.code==="Escape"&&!a.hidden&&(S(),U.stopPropagation(),U.preventDefault()),U.code==="Tab"&&!a.hidden){let T=[...a.querySelectorAll("button, input")].filter(G=>G.offsetParent!==null);if(!T.length)return;let D=T[0],C=T[T.length-1];U.shiftKey&&document.activeElement===D?(C.focus(),U.preventDefault()):!U.shiftKey&&document.activeElement===C&&(D.focus(),U.preventDefault())}});let O=U=>(U=Math.max(0,Math.floor(U)),String(Math.floor(U/60)).padStart(2,"0")+":"+String(U%60).padStart(2,"0")),q={root:s,settings:n,fmtTime:O,get screen(){return p},get panelOpen(){return!a.hidden},closePanel:S,show(U){U!==p&&(p=U,s.dataset.screen=U,S(),s.classList.toggle("open",U!=="none"),U!=="none"?(g(),setTimeout(H,30)):document.activeElement&&s.contains(document.activeElement)&&document.activeElement.blur())},locationCard(U){l.classList.toggle("on",!!U)},setLookMode(U){c("lookmode").textContent=U||""},setDead({time:U,relays:T,total:D}){c("dead-time").textContent=O(U),c("dead-relays").textContent=`${T}/${D}`},setDebrief({time:U,accuracy:T,kills:D,retries:C,rating:G}){c("time").textContent=O(U),c("acc").textContent=T==null?"\u2014":Math.round(T*100)+"%",c("kills").textContent=String(D),c("retries").textContent=String(C),c("rating").textContent=G},applySettings:v};return g(),q}var Yi={introSeconds:3.5,retryIntroSeconds:1.3,interactRange:2.2,interactFacing:.45,cutSeconds:2.4,patrol:{gull:2,hound:1},waves:[{gull:3,hound:1},{gull:3,hound:2},{gull:4,hound:3}],maxAlive:9,spawnStagger:.85,spawnFar:18,pursuitEvery:7,pursuitMinAlive:4,pursuitExtra:5,titleSpeed:5.2,titleFov:42},jC=["北方","东北方","东方","东南方","南方","西南方","西方","西北方"],_l={intro:"零点特工，这里是指挥中心。城区主控封锁了道路。切断分布在西南夜市、中北纵街与东南霓光的三处中继闸。切断后进入北区物流站，回收数据，再前往能源工厂关闭供能。",contact:"你已被发现！空中有机械飞鸥，地面有机械猎犬。消灭它们。",cut:["第一处中继已断开。敌方已察觉，机械守卫正在赶来。","第二处中继已断开。敌方正全力围攻，小心应对。"],all:"三处中继全部断开。北区物流站已开放，前往回收并上传数据。",low:"伤势严重！找掩体躲避，稍作恢复。",done:"闸卫已倒下，零点特工守住了撤离区。第七街区封锁解除。干得漂亮！"};function mM(i){let e=i.render&&i.render.post||{},t=typeof e.saturation=="number"?e.saturation:1,n=i.player,s=i.level,o=i.hud,r=i.input,a=(P,V,...Y)=>{try{if(P&&typeof P[V]=="function")return P[V](...Y)}catch(L){console.error(`[game] ${V} threw`,L)}},l=pM(i,{deploy(){a(i.audio,"resume"),r.requestLock(),U({})},resume(){j(!0)},restart(){a(i.audio,"resume"),r.requestLock(),c.retries++,U({quick:!0,keepRetries:!0})},retry(){a(i.audio,"resume"),r.requestLock(),_.retry()},redeploy(){a(i.audio,"resume"),r.requestLock(),U({quick:!0})}});l.applySettings();let c={time:0,retries:0,relays:[],cut:0,allCut:!1,queue:[],waveHot:0,alertT:0,pursuitT:0,pursuitLeft:0,contactSaid:!1,lowSaid:!1,extractHint:0,intensity:.15,used:new Map},u=0,h=Yi.introSeconds,f=!1,p=!1,d=0,v=0,g=!1,x="",y=.8,b=new W,m=new W,A=()=>s&&s.objectives||[],_={state:"title",flow:Yi,run:c,menus:l,start(P={}){U({skipIntro:!!P.skipIntro,quick:!!P.quick})},retry(){c.retries++;U({quick:!0,keepRetries:!0})},pause(){G()},resume(){j(!1)},update:B,debugCut(){let P=c.relays.find(V=>!V.cut);P&&me(P)}};function M(P){let V=_.state;P!==V&&(_.state=P,u=0,i.events.emit("game:state",{state:P,prev:V}))}let E={pos:[],look:[],len:1,t:0};function w(){let P=s&&s.cinematicPath||[];if(E.pos=P.map(Y=>new W(...Y.pos)),E.look=P.map(Y=>new W(...Y.look)),E.pos.length<2){let Y=s&&s.playerStart&&s.playerStart.pos||new W;E.pos=[new W(Y.x,2.2,Y.z),new W(Y.x+8,2,Y.z)],E.look=[new W(Y.x+30,2.5,Y.z-2),new W(Y.x+40,3,Y.z-2)]}let V=0;for(let Y=1;Y<E.pos.length;Y++)V+=E.pos[Y].distanceTo(E.pos[Y-1]);E.len=Math.max(V,4)}function S(P,V,Y){let L=P.length-1,Z=Zn(V,0,1)*L,J=Math.min(L-1,Math.floor(Z)),oe=Z-J,fe=P[Math.max(0,J-1)],le=P[J],R=P[J+1],I=P[Math.min(L,J+2)],se=oe*oe,ae=se*oe,k=(ce,ve,_e,Te)=>.5*(2*ve+(-ce+_e)*oe+(2*ce-5*ve+4*_e-Te)*se+(-ce+3*ve-3*_e+Te)*ae);return Y.set(k(fe.x,le.x,R.x,I.x),k(fe.y,le.y,R.y,I.y),k(fe.z,le.z,R.z,I.z))}function z(P){let V=Math.max(26,E.len/Yi.titleSpeed);E.t+=P,E.t>=V&&(E.t=0);let Y=E.t/V,L=Y*Y*(3-2*Y)*.25+Y*.75,Z=i.camera,J=i.time.t;S(E.pos,L,b),S(E.look,L,m),b.x+=Math.sin(J*.31)*.05,b.y+=Math.sin(J*.43+1.7)*.035,b.z+=Math.sin(J*.27+.6)*.05,m.y+=Math.sin(J*.19)*.12,m.x+=Math.sin(J*.13+2)*.2,Z.position.copy(b),Z.lookAt(m),Z.rotation.z+=Math.sin(J*.21)*.006,!i.params.fov&&Math.abs(Z.fov-Yi.titleFov)>.01&&(Z.fov=Yi.titleFov,Z.updateProjectionMatrix()),e.fade=Math.max(1-sl(0,1.8,E.t),sl(V-1.6,V,E.t))}function H(){a(i.enemies,"clear"),a(i.fx,"clear"),a(i.combat,"reset"),a(i.weapon,"reset"),c.time=0,c.cut=0,c.allCut=!1,c.queue.length=0,c.waveHot=0,c.alertT=0,c.pursuitT=0,c.pursuitLeft=0,c.contactSaid=!1,c.lowSaid=!1,c.extractHint=0,c.used.clear(),c.relays=A().map((P,V)=>{let Y=(/([a-z0-9])$/i.exec(String(P.id||""))||[0,String.fromCharCode(65+V)])[1].toUpperCase();return O(P,"live"),{o:P,id:P.id||"relay_"+V,short:Y,t:0,cut:!1,cutting:!1}}),n.reset(s.playerStart),o.reset&&o.reset(),e.saturation=t,e.flash=0,q(),o.setRelays&&o.setRelays(0,c.relays.length);
+  `,t.appendChild(s);setupKeyEditor(s);let o=U=>s.querySelector(U),r=U=>[...s.querySelectorAll(U)],a=o(".panel"),l=o(".loc-card"),c=U=>s.querySelector(`[data-f="${U}"]`),u=o("#s-sens"),h=o("#s-vol"),f=o("#s-fov"),p="none",d=null;function v(U){if((!U||U==="sens")&&(i.input.sensitivity=n.sens),(!U||U==="invertY")&&(i.input.invertY=n.invertY),!U||U==="volume")try{i.audio&&i.audio.setVolume&&i.audio.setVolume(n.volume)}catch(T){console.error(T)}if((!U||U==="fov")&&i.player&&i.player.setFov&&i.player.setFov(n.fov),U==="quality"||!U&&n.quality!=="auto"&&!i.params.shot&&!i.params.q&&n.quality!==(i.quality&&i.quality.name)){let T=Pr[n.quality];if(T)try{i.render&&i.render.setQuality?i.render.setQuality({...T}):i.quality={...T}}catch(D){console.error("[game] setQuality failed",D)}}}function g(){let U=n.quality==="auto"?i.quality&&i.quality.name:n.quality;for(let D of r(".seg button"))D.setAttribute("aria-pressed",String(D.dataset.q===U));u.value=n.sens,h.value=Math.round(n.volume*100),f.value=n.fov,o('[data-o="sens"]').textContent=n.sens.toFixed(2)+"\xD7",o('[data-o="vol"]').textContent=Math.round(n.volume*100)+"%",o('[data-o="fov"]').textContent=Math.round(n.fov)+"\xB0";let T=o('[data-act="invert"]');T.setAttribute("aria-pressed",String(n.invertY)),T.querySelector("span").textContent=n.invertY?"开启":"关闭",c("qnote").textContent=n.quality==="auto"?`已根据设备自动选择画质（${({low:"低",medium:"中",high:"高",ultra:"极高"})[U]||"默认"}），运行不流畅时可降低画质。`:"画质设置立即生效；阴影和反射需要片刻重新生成。"}u.addEventListener("input",()=>{n.sens=+u.value,v("sens"),g(),Wf(n)}),h.addEventListener("input",()=>{n.volume=+h.value/100,v("volume"),g(),Wf(n)}),f.addEventListener("input",()=>{n.fov=+f.value,v("fov"),g(),Wf(n)});let x=o('[data-row="fs"]'),y=o("#fs-t"),b=()=>document.fullscreenElement||document.webkitFullscreenElement||null,m=document.getElementById("app")||document.documentElement;m&&(m.requestFullscreen||m.webkitRequestFullscreen)&&document.fullscreenEnabled!==!1&&document.webkitFullscreenEnabled!==!1||(x.hidden=!0);function _(){y.textContent="当前环境不支持全屏"}function M(){try{if(b()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}let U=(m.requestFullscreen||m.webkitRequestFullscreen).call(m);U&&U.catch&&U.catch(_)}catch{_()}}let E=()=>{y.textContent=b()?"退出全屏":"进入全屏"};document.addEventListener("fullscreenchange",E),document.addEventListener("webkitfullscreenchange",E);function w(U){d=document.activeElement,a.hidden=!1,s.classList.add("panel-open"),z(U||"settings");try{a.focus({preventScroll:!0})}catch{}}function S(){return a.hidden?!1:(a.hidden=!0,s.classList.remove("panel-open"),d&&d.focus&&s.contains(d)?d.focus():H(),!0)}function z(U){for(let T of r(".tab"))T.setAttribute("aria-selected",String(T.dataset.tab===U));for(let T of r(".panel-b"))T.hidden=T.dataset.pane!==U}function H(){let U=s.querySelector(`.m-screen[data-s="${p}"] .btn.primary`);if(U)try{U.focus({preventScroll:!0})}catch{}}s.addEventListener("click",U=>{let T=U.target.closest("button");if(!T||!s.contains(T))return;if(i.events.emit("ui:click",{}),T.dataset.q){n.quality=T.dataset.q,v("quality"),g(),Wf(n);return}if(T.dataset.tab){z(T.dataset.tab);return}let D=T.dataset.act;D==="about"?w("about"):D==="settings"?w("settings"):D==="controls"?w("controls"):D==="close-panel"?S():D==="invert"?(n.invertY=!n.invertY,v("invertY"),g(),Wf(n)):D==="fullscreen"?M():D&&e[D]&&e[D](U)}),s.addEventListener("mouseover",U=>{let T=U.target.closest("button");T&&U.relatedTarget&&!T.contains(U.relatedTarget)&&i.events.emit("ui:hover",{})}),s.addEventListener("keydown",U=>{if(U.code==="Escape"&&!a.hidden&&(S(),U.stopPropagation(),U.preventDefault()),U.code==="Tab"&&!a.hidden){let T=[...a.querySelectorAll("button, input")].filter(G=>G.offsetParent!==null);if(!T.length)return;let D=T[0],C=T[T.length-1];U.shiftKey&&document.activeElement===D?(C.focus(),U.preventDefault()):!U.shiftKey&&document.activeElement===C&&(D.focus(),U.preventDefault())}});let O=U=>(U=Math.max(0,Math.floor(U)),String(Math.floor(U/60)).padStart(2,"0")+":"+String(U%60).padStart(2,"0")),q={root:s,settings:n,fmtTime:O,get screen(){return p},get panelOpen(){return!a.hidden},closePanel:S,show(U){U!==p&&(p=U,s.dataset.screen=U,S(),s.classList.toggle("open",U!=="none"),U!=="none"?(g(),setTimeout(H,30)):document.activeElement&&s.contains(document.activeElement)&&document.activeElement.blur())},locationCard(U){l.classList.toggle("on",!!U)},setLookMode(U){c("lookmode").textContent=U||""},setDead({time:U,relays:T,total:D}){c("dead-time").textContent=O(U),c("dead-relays").textContent=`${T}/${D}`},setDebrief({time:U,accuracy:T,kills:D,retries:C,rating:G}){c("time").textContent=O(U),c("acc").textContent=T==null?"\u2014":Math.round(T*100)+"%",c("kills").textContent=String(D),c("retries").textContent=String(C),c("rating").textContent=G},applySettings:v};return g(),q}var Yi={introSeconds:3.5,retryIntroSeconds:1.3,interactRange:2.2,interactFacing:.45,cutSeconds:2.4,patrol:{gull:2,hound:1},waves:[{gull:3,hound:1},{gull:3,hound:2},{gull:4,hound:3}],maxAlive:9,spawnStagger:.85,spawnFar:18,pursuitEvery:7,pursuitMinAlive:4,pursuitExtra:5,titleSpeed:5.2,titleFov:42},jC=["北方","东北方","东方","东南方","南方","西南方","西方","西北方"],_l={intro:"零点特工，这里是指挥中心。城区主控封锁了道路。切断分布在西南夜市、中北纵街与东南霓光的三处中继闸。切断后进入北区物流站，回收数据，再前往能源工厂关闭供能。",contact:"你已被发现！空中有机械飞鸥，地面有机械猎犬。消灭它们。",cut:["第一处中继已断开。敌方已察觉，机械守卫正在赶来。","第二处中继已断开。敌方正全力围攻，小心应对。"],all:"三处中继全部断开。北区物流站已开放，前往回收并上传数据。",low:"伤势严重！找掩体躲避，稍作恢复。",done:"闩卫已倒下，零点特工守住了撤离区。第七街区封锁解除。干得漂亮！"};function mM(i){let e=i.render&&i.render.post||{},t=typeof e.saturation=="number"?e.saturation:1,n=i.player,s=i.level,o=i.hud,r=i.input,a=(P,V,...Y)=>{try{if(P&&typeof P[V]=="function")return P[V](...Y)}catch(L){console.error(`[game] ${V} threw`,L)}},l=pM(i,{deploy(){a(i.audio,"resume"),r.requestLock(),U({})},resume(){j(!0)},restart(){a(i.audio,"resume"),r.requestLock(),c.retries++,U({quick:!0,keepRetries:!0})},retry(){a(i.audio,"resume"),r.requestLock(),_.retry()},redeploy(){a(i.audio,"resume"),r.requestLock(),U({quick:!0})}});l.applySettings();let c={time:0,retries:0,relays:[],cut:0,allCut:!1,queue:[],waveHot:0,alertT:0,pursuitT:0,pursuitLeft:0,contactSaid:!1,lowSaid:!1,extractHint:0,intensity:.15,used:new Map},u=0,h=Yi.introSeconds,f=!1,p=!1,d=0,v=0,g=!1,x="",y=.8,b=new W,m=new W,A=()=>s&&s.objectives||[],_={state:"title",flow:Yi,run:c,menus:l,start(P={}){U({skipIntro:!!P.skipIntro,quick:!!P.quick})},retry(){c.retries++;U({quick:!0,keepRetries:!0})},pause(){G()},resume(){j(!1)},update:B,debugCut(){let P=c.relays.find(V=>!V.cut);P&&me(P)}};function M(P){let V=_.state;P!==V&&(_.state=P,u=0,i.events.emit("game:state",{state:P,prev:V}))}let E={pos:[],look:[],len:1,t:0};function w(){let P=s&&s.cinematicPath||[];if(E.pos=P.map(Y=>new W(...Y.pos)),E.look=P.map(Y=>new W(...Y.look)),E.pos.length<2){let Y=s&&s.playerStart&&s.playerStart.pos||new W;E.pos=[new W(Y.x,2.2,Y.z),new W(Y.x+8,2,Y.z)],E.look=[new W(Y.x+30,2.5,Y.z-2),new W(Y.x+40,3,Y.z-2)]}let V=0;for(let Y=1;Y<E.pos.length;Y++)V+=E.pos[Y].distanceTo(E.pos[Y-1]);E.len=Math.max(V,4)}function S(P,V,Y){let L=P.length-1,Z=Zn(V,0,1)*L,J=Math.min(L-1,Math.floor(Z)),oe=Z-J,fe=P[Math.max(0,J-1)],le=P[J],R=P[J+1],I=P[Math.min(L,J+2)],se=oe*oe,ae=se*oe,k=(ce,ve,_e,Te)=>.5*(2*ve+(-ce+_e)*oe+(2*ce-5*ve+4*_e-Te)*se+(-ce+3*ve-3*_e+Te)*ae);return Y.set(k(fe.x,le.x,R.x,I.x),k(fe.y,le.y,R.y,I.y),k(fe.z,le.z,R.z,I.z))}function z(P){let V=Math.max(26,E.len/Yi.titleSpeed);E.t+=P,E.t>=V&&(E.t=0);let Y=E.t/V,L=Y*Y*(3-2*Y)*.25+Y*.75,Z=i.camera,J=i.time.t;S(E.pos,L,b),S(E.look,L,m),b.x+=Math.sin(J*.31)*.05,b.y+=Math.sin(J*.43+1.7)*.035,b.z+=Math.sin(J*.27+.6)*.05,m.y+=Math.sin(J*.19)*.12,m.x+=Math.sin(J*.13+2)*.2,Z.position.copy(b),Z.lookAt(m),Z.rotation.z+=Math.sin(J*.21)*.006,!i.params.fov&&Math.abs(Z.fov-Yi.titleFov)>.01&&(Z.fov=Yi.titleFov,Z.updateProjectionMatrix()),e.fade=Math.max(1-sl(0,1.8,E.t),sl(V-1.6,V,E.t))}function H(){a(i.enemies,"clear"),a(i.fx,"clear"),a(i.combat,"reset"),a(i.weapon,"reset"),c.time=0,c.cut=0,c.allCut=!1,c.queue.length=0,c.waveHot=0,c.alertT=0,c.pursuitT=0,c.pursuitLeft=0,c.contactSaid=!1,c.lowSaid=!1,c.extractHint=0,c.used.clear(),c.relays=A().map((P,V)=>{let Y=(/([a-z0-9])$/i.exec(String(P.id||""))||[0,String.fromCharCode(65+V)])[1].toUpperCase();return O(P,"live"),{o:P,id:P.id||"relay_"+V,short:Y,t:0,cut:!1,cutting:!1}}),n.reset(s.playerStart),o.reset&&o.reset(),e.saturation=t,e.flash=0,q(),o.setRelays&&o.setRelays(0,c.relays.length);
 const checkpoint=s.campaign?.prepareRun(c.retries>0);
 if(checkpoint?.resumed){
   c.relays.forEach(relay=>{relay.cut=true;O(relay.o,"cut");});
@@ -7378,17 +7396,19 @@ if(checkpoint?.resumed){
   n.reset({pos:checkpoint.spawn,yaw:s.campaign.stage===2?Math.PI:-ts});
   o.setRelays&&o.setRelays(c.cut,c.relays.length);
 }
-q();ie()}function O(P,V){try{let Y=P&&P.object&&P.object.userData;Y&&typeof Y.setState=="function"&&Y.setState(V)}catch(Y){console.error("[game] relay setState threw",Y)}}function q(){if(!o.setMarkers)return;if(s.campaign?.stage>1){o.setMarkers(s.campaign.markers);return;}let P=c.relays.filter(V=>!V.cut).map(V=>({id:V.id,short:V.short,label:V.o.label||"中继 "+V.short,pos:V.o.pos,kind:"relay"}));c.allCut&&s.extraction&&!(i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1)&&P.push({id:"extract",short:"撤离",label:"撤离区",pos:s.extraction.pos,kind:"extract"}),c.allCut&&i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1&&P.push({id:"boss",short:"闸卫",label:"主控机甲 · 闸卫",pos:i.level.cityGameplay.bossPos||s.extraction.pos,kind:"boss"}),o.setMarkers(P)}function U({skipIntro:P=!1,quick:V=!1,keepRetries:Y=!1}={}){if(Y||(c.retries=0),l.show("none"),l.locationCard(!1),a(i.audio,"setPaused",!1),H(),a(i.weapon,"setVisible",!0),g=!1,P){e.fade=0,T();return}h=V?Yi.retryIntroSeconds:Yi.introSeconds,f=V,p=V,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),o.show(!1),e.fade=1,a(i.audio,"setIntensity",.15),M("intro")}function T(){n.enabled=!0,o.show(!0),r.setGameplay&&r.setGameplay(!0),o.setObjective(D()),M("playing"),C(!0)}function D(){if(s.campaign?.stage>1)return s.campaign.objectiveText;if(c.allCut)return i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1?"击败主控机甲 · 闸卫":"前往东侧撤离区";let P=c.relays.length-c.cut;return c.cut===0?"切断三处上行中继":P===1?"切断最后一处中继":`切断剩余 ${P} 处中继`}function C(P){let V=r.describeMode?r.describeMode():"";l.setLookMode(V),!(!P&&V===x)&&(x=V,_.state==="playing"&&(r.mode==="drag"||r.mode==="lock"&&!r.locked&&!i.params.shot&&!i.params.autostart)?o.message(V,r.mode==="drag"?7:4):_.state==="playing"&&r.locked&&o.message("",0))}r.onModeChange&&r.onModeChange(()=>C(!1)),i.events.on("input:lock",P=>{if(P.locked){g=!0,C(!1);return}_.state==="playing"&&g&&G(),g=!1}),document.addEventListener("visibilitychange",()=>{document.hidden&&_.state==="playing"&&G()}),addEventListener("keydown",P=>{_.state!=="title"||l.panelOpen||P.code!=="Enter"&&P.code!=="NumpadEnter"||P.target&&P.target.tagName==="BUTTON"||(a(i.audio,"resume"),r.requestLock(),U({}))});function G(){_.state==="playing"&&(r.setGameplay&&r.setGameplay(!1),r.exitLock(),a(i.audio,"setPaused",!0),l.setLookMode(r.mode==="drag"?r.describeMode():r.touch?"":"继续游戏后将重新捕获鼠标。"),o.show(!1),l.show("paused"),d=.35,M("paused"))}function j(P){_.state==="paused"&&(l.show("none"),a(i.audio,"setPaused",!1),o.show(!0),r.setGameplay&&r.setGameplay(!0),g=!1,r.requestLock(),M("playing"),setTimeout(()=>C(!0),700))}function N(P){let V=P==="gull"?"air":"ground",Y=s&&s.enemySpawns||[],L=Y.filter(Z=>Z.type===V&&(!s.campaign||Z.zone===s.campaign.spawnZone));return L.length?L:Y}function Q(P,{minDist:V=Yi.spawnFar,from:Y=n.pos,preferHidden:L=!0}={}){let Z=N(P),J=null,oe=-1e9;for(let le of Z){let R=Math.hypot(le.pos.x-Y.x,le.pos.z-Y.z),I=i.rng()*1.5;if(I+=R>=V?2+Math.min(1,(R-V)/30)*.5:-(V-R)/4,L){b.copy(le.pos),b.y+=P==="gull"?0:1;let ae=!0;try{ae=i.physics.lineOfSight(b,n.eye)}catch{}ae||(I+=2.5)}let se=c.used.get(le);se!==void 0&&c.time-se<6&&(I-=3),I>oe&&(oe=I,J=le)}let fe=new W;if(J){c.used.set(J,c.time),fe.copy(J.pos);let le=(i.rng()-.5)*2.4,R=(i.rng()-.5)*2.4,I=P==="gull";try{I||(I=i.physics.nav.isWalkable(fe.x+le,fe.z+R))}catch{I=!1}I&&(fe.x+=le,fe.z+=R)}else{let le=i.rng()*Math.PI*2;fe.set(Zn(Y.x+Math.cos(le)*26,-52,52),0,Zn(Y.z+Math.sin(le)*26,-38,38))}return P==="gull"&&fe.y<2.5&&(fe.y=6+i.rng()*3),fe}function K(P,V,Y){let L=null;try{L=i.enemies.spawn(P,V,Y)}catch(Z){console.error("[game] enemies.spawn threw",Z)}return L}function ie(){if(s.campaign?.stage>1)return;let P=s.playerStart&&s.playerStart.pos||n.pos;for(let V of["gull","hound"])for(let Y=0;Y<Yi.patrol[V];Y++)K(V,Q(V,{minDist:32,from:P,preferHidden:!0}),{state:"patrol"})}function F(P){let V=Yi.waves[Math.min(P,Yi.waves.length-1)],Y=[];for(let oe=0;oe<V.gull;oe++)Y.push("gull");for(let oe=0;oe<V.hound;oe++)Y.splice(Math.min(Y.length,1+oe*2),0,"hound");let L=0,Z=0;Y.forEach((oe,fe)=>{let le=Q(oe);L+=le.x-n.pos.x,Z+=le.z-n.pos.z,c.queue.push({type:oe,pos:le,at:c.time+1.6+fe*Yi.spawnStagger})}),c.waveHot=30;let J=(Math.atan2(L,-Z)*180/Math.PI+360)%360;o.warn&&o.warn("发现敌情 · "+jC[Math.round(J/45)%8],3.4)}function X(P){if(s.campaign?.stage>1){c.queue.length=0;c.waveHot=0;return;}let V=ne();for(let Y=0;Y<c.queue.length;Y++){let L=c.queue[Y];if(c.time<L.at)continue;if(V>=Yi.maxAlive){L.at=c.time+1;continue}if(!K(L.type,L.pos,{state:"alert",target:n.pos})&&!i.enemies.stub&&(L.tries=(L.tries||0)+1)<6){L.at=c.time+1.5;continue}c.queue.splice(Y,1),a(i.enemies,"alert",n.pos,60);break}if(c.allCut&&!(i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1)){if(c.pursuitT-=P,c.pursuitT<=0&&c.pursuitLeft>0&&!c.queue.length&&V<Yi.pursuitMinAlive){c.pursuitT=Yi.pursuitEvery,c.pursuitLeft--;let Y=i.rng()<.6?"gull":"hound";c.queue.push({type:Y,pos:Q(Y),at:c.time+.5})}c.pursuitT<=0&&(c.pursuitT=4,a(i.enemies,"alert",n.pos,90))}}function ne(){try{return i.enemies.aliveCount?i.enemies.aliveCount():i.enemies.list.filter(P=>P.alive).length}catch{return 0}}function re(P){let V=i.enemies&&i.enemies.list||[];for(let Y=0;Y<V.length;Y++){let L=V[Y];if(L&&L.alive&&L.pos&&Math.hypot(L.pos.x-n.pos.x,L.pos.z-n.pos.z)<P)return!0}return!1}i.events.on("enemy:alert",()=>{c.alertT=10,_.state==="playing"&&!c.contactSaid&&(c.contactSaid=!0,o.radio&&o.radio(_l.contact,3.2))}),i.events.on("player:hit",()=>{c.alertT=Math.max(c.alertT,8)}),i.events.on("player:rescued",()=>{_.state==="playing"&&o.message("已从水中获救",2.5)});function $(){let P=null,V=Yi.interactRange;for(let Y of c.relays){if(Y.cut)continue;let L=Y.o.pos.x-n.pos.x,Z=Y.o.pos.z-n.pos.z,J=Math.hypot(L,Z);J>V||Math.abs((Y.o.pos.y||0)-n.pos.y)>2.5||J>.9&&(L*n.forward.x+Z*n.forward.z)/(J*Math.max(.2,Math.hypot(n.forward.x,n.forward.z)))<Yi.interactFacing||(P=Y,V=J)}return P}function ue(P){if(s.campaign?.stage>1&&!s.campaign.canExtract())return;let V=n.alive?$():null;for(let L of c.relays)L.cut||(L===V&&r.down("interact")?(L.cutting||(L.cutting=!0,O(L.o,"cutting")),L.t+=P/Yi.cutSeconds,i.events.emit("objective:progress",{id:L.id,t:Math.min(1,L.t)}),L.t>=1&&me(L)):L.t>0&&(L.t=Math.max(0,L.t-P*1.6),L.cutting&&(L.cutting=!1,O(L.o,"live"),i.events.emit("objective:progress",{id:L.id,t:0}))));V&&!V.cut?o.setPrompt&&o.setPrompt("切断中继 "+V.short,Fo(V.t)):o.setPrompt&&o.setPrompt(null);let Y=s.extraction;if(Y&&Y.pos){let L=Math.hypot(Y.pos.x-n.pos.x,Y.pos.z-n.pos.z),Z=L<(Y.radius||2.5)&&Math.abs(Y.pos.y-n.pos.y)<3.5;Z&&c.allCut&&n.alive?((!s.campaign||s.campaign.canExtract())&&(!i.level.cityGameplay||i.level.cityGameplay.allowExtraction())&&ee()):Z&&!c.allCut&&c.extractHint<=0&&(c.extractHint=8,o.message("中继尚未断开，撤离区尚未开放",3.5)),c.extractHint=Math.max(0,c.extractHint-P)}}function me(P){P.cut=!0,P.cutting=!1,P.t=1,c.cut++,O(P.o,"cut");let V=c.relays.length;i.events.emit("objective:done",{id:P.id,index:c.cut,total:V}),o.setRelays&&o.setRelays(c.cut,V),o.setPrompt&&o.setPrompt(null),n.addShake(.18),F(c.cut-1),c.cut>=V?(c.allCut=!0,c.pursuitLeft=Yi.pursuitExtra,c.pursuitT=12,i.events.emit("objective:all",{}),!s.campaign&&o.radio&&o.radio(_l.all,4.5)):o.radio&&o.radio(_l.cut[Math.min(c.cut-1,_l.cut.length-1)],3.6),o.setObjective(D()),q()}i.events.on("player:dead",()=>{_.state!=="playing"&&_.state!=="paused"||(r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),o.clearRadio&&o.clearRadio(),l.setDead({time:c.time,relays:c.cut,total:c.relays.length}),M("dead"))});function ee(){n.invulnerable=!0,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),i.events.emit("extraction:reached",{}),o.clearRadio&&o.clearRadio(),o.radio&&o.radio(_l.done,2.2);let P=i.combat&&i.combat.stats||{shots:0,hits:0,kills:0},V=P.shots>0?Zn(P.hits/P.shots,0,1):null,Y=(c.time<270?2:c.time<400?1:0)+(V>=.5?2:V>=.3?1:0)+(c.retries===0?1:0),L=["险象环生","火力全开","稳扎稳打","干净利落","精准果断","完美突击"][Y];l.setDebrief({time:c.time,accuracy:V,kills:P.kills||0,retries:c.retries,rating:L}),M("complete")}function B(P){switch(u+=P,_.state){case"title":return z(P),!1;case"intro":return e.fade=1-sl(.25,Math.min(h,2.6),u),!f&&u>.5&&(f=!0,l.locationCard(!0)),!p&&u>1.3&&(p=!0,o.radio&&o.radio(s.campaign?.introText||_l.intro,4.2)),u>h-.6&&!o.root?.classList.contains("on")&&(o.show(!0),o.setObjective(D())),u>=h&&(l.locationCard(!1),e.fade=0,T()),!0;case"playing":{if(c.time+=P,e.fade=kn(e.fade||0,0,6,P),d>0&&(d-=P),r.pressed("pause"))return G(),!1;if(ue(P),_.state!=="playing")return!0;X(P),c.alertT=Math.max(0,c.alertT-P),c.waveHot=Math.max(0,c.waveHot-P);let V=ne();c.waveHot>0&&V===0&&!c.queue.length&&c.waveHot<24&&(c.waveHot=0);let Y=c.allCut||c.queue.length||c.waveHot>0&&V>0?1:c.alertT>0||V>0&&re(26)?.6:.15;return Y!==c.intensity&&(c.intensity=Y,a(i.audio,"setIntensity",Y)),r.mode==="lock"&&!r.locked&&!r.touch&&!i.params.shot&&!i.params.autostart?(y-=P,y<=0&&(y=2,o.message(r.describeMode(),2.6))):y=.8,!c.lowSaid&&n.alive&&n.health<30&&(c.lowSaid=!0,o.radio&&o.radio(_l.low,3)),!0}case"paused":return d>0?d-=P:r.pressed("pause")&&(l.closePanel()||j(!1)),!1;case"dead":return e.saturation=kn(e.saturation??1,.12,2.2,P),e.fade=kn(e.fade||0,.55,1.4,P),u>1.5&&l.screen!=="dead"&&(l.show("dead"),a(i.audio,"setIntensity",.15)),!0;case"complete":return e.fade=kn(e.fade||0,.72,.9,P),e.saturation=kn(e.saturation??1,t*.7,1,P),u>3.3&&l.screen!=="complete"&&(l.show("complete"),a(i.audio,"setIntensity",.15)),!0}return!1}return w(),n.enabled=!1,o.show(!1),a(i.weapon,"setVisible",!1),r.setGameplay&&r.setGameplay(!1),a(i.audio,"setIntensity",.15),i.params.shot||i.params.autostart||l.show("title"),_}var gM={mats:qg,level:cv,backdrop:mv,ground:vv,fx:Sv,weapon:Xv,enemies:ex,props:$g,render:Vg};window.__frames=0;window.__ready=!1;window.__fatal=null;window.__errors=[];var vM=document.getElementById("boot"),xM=document.getElementById("boot-msg"),yM=document.getElementById("boot-fill");function bM(i){window.__fatal=String(i),console.error("[fatal] "+i);let e=document.getElementById("fatal");e||(e=document.createElement("div"),e.id="fatal",document.getElementById("app").appendChild(e)),e.textContent="零点突袭启动失败："+i}window.addEventListener("error",i=>{window.__errors.push(String(i.message))});{let i=console.error.bind(console);console.error=(...e)=>{try{window.__errors.push(e.map(t=>t&&t.stack||String(t)).join(" ").slice(0,400))}catch{}i(...e)}}var KC=()=>new Promise(i=>setTimeout(i,0));async function Nr(i,e){xM&&(xM.textContent=i),yM&&(yM.style.width=Math.round(e*100)+"%"),await KC()}
+q();ie()}function O(P,V){try{let Y=P&&P.object&&P.object.userData;Y&&typeof Y.setState=="function"&&Y.setState(V)}catch(Y){console.error("[game] relay setState threw",Y)}}function q(){if(!o.setMarkers)return;if(s.campaign?.stage>1){o.setMarkers(s.campaign.markers);return;}let P=c.relays.filter(V=>!V.cut).map(V=>({id:V.id,short:V.short,label:V.o.label||"中继 "+V.short,pos:V.o.pos,kind:"relay"}));c.allCut&&s.extraction&&!(i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1)&&P.push({id:"extract",short:"撤离",label:"撤离区",pos:s.extraction.pos,kind:"extract"}),c.allCut&&i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1&&P.push({id:"boss",short:"闩卫",label:"主控机甲 · 闩卫",pos:i.level.cityGameplay.bossPos||s.extraction.pos,kind:"boss"}),o.setMarkers(P)}function U({skipIntro:P=!1,quick:V=!1,keepRetries:Y=!1}={}){if(Y||(c.retries=0),l.show("none"),l.locationCard(!1),a(i.audio,"setPaused",!1),H(),a(i.weapon,"setVisible",!0),g=!1,P){e.fade=0,T();return}h=V?Yi.retryIntroSeconds:Yi.introSeconds,f=V,p=V,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),o.show(!1),e.fade=1,a(i.audio,"setIntensity",.15),M("intro")}function T(){n.enabled=!0,o.show(!0),r.setGameplay&&r.setGameplay(!0),o.setObjective(D()),M("playing"),C(!0)}function D(){if(s.campaign?.stage>1)return s.campaign.objectiveText;if(c.allCut)return i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1?"击败主控机甲 · 闩卫":"前往东侧撤离区";let P=c.relays.length-c.cut;return c.cut===0?"切断三处上行中继":P===1?"切断最后一处中继":`切断剩余 ${P} 处中继`}function C(P){let V=r.describeMode?r.describeMode():"";l.setLookMode(V),!(!P&&V===x)&&(x=V,_.state==="playing"&&(r.mode==="drag"||r.mode==="lock"&&!r.locked&&!i.params.shot&&!i.params.autostart)?o.message(V,r.mode==="drag"?7:4):_.state==="playing"&&r.locked&&o.message("",0))}r.onModeChange&&r.onModeChange(()=>C(!1)),i.events.on("input:lock",P=>{if(P.locked){g=!0,C(!1);return}_.state==="playing"&&g&&G(),g=!1}),document.addEventListener("visibilitychange",()=>{document.hidden&&_.state==="playing"&&G()}),addEventListener("keydown",P=>{_.state!=="title"||l.panelOpen||P.code!=="Enter"&&P.code!=="NumpadEnter"||P.target&&P.target.tagName==="BUTTON"||(a(i.audio,"resume"),r.requestLock(),U({}))});function G(){_.state==="playing"&&(r.setGameplay&&r.setGameplay(!1),r.exitLock(),a(i.audio,"setPaused",!0),l.setLookMode(r.mode==="drag"?r.describeMode():r.touch?"":"继续游戏后将重新捕获鼠标。"),o.show(!1),l.show("paused"),d=.35,M("paused"))}function j(P){_.state==="paused"&&(l.show("none"),a(i.audio,"setPaused",!1),o.show(!0),r.setGameplay&&r.setGameplay(!0),g=!1,r.requestLock(),M("playing"),setTimeout(()=>C(!0),700))}function N(P){let V=P==="gull"?"air":"ground",Y=s&&s.enemySpawns||[],L=Y.filter(Z=>Z.type===V&&(!s.campaign||Z.zone===s.campaign.spawnZone));return L.length?L:Y}function Q(P,{minDist:V=Yi.spawnFar,from:Y=n.pos,preferHidden:L=!0}={}){let Z=N(P),J=null,oe=-1e9;for(let le of Z){let R=Math.hypot(le.pos.x-Y.x,le.pos.z-Y.z),I=i.rng()*1.5;if(I+=R>=V?2+Math.min(1,(R-V)/30)*.5:-(V-R)/4,L){b.copy(le.pos),b.y+=P==="gull"?0:1;let ae=!0;try{ae=i.physics.lineOfSight(b,n.eye)}catch{}ae||(I+=2.5)}let se=c.used.get(le);se!==void 0&&c.time-se<6&&(I-=3),I>oe&&(oe=I,J=le)}let fe=new W;if(J){c.used.set(J,c.time),fe.copy(J.pos);let le=(i.rng()-.5)*2.4,R=(i.rng()-.5)*2.4,I=P==="gull";try{I||(I=i.physics.nav.isWalkable(fe.x+le,fe.z+R))}catch{I=!1}I&&(fe.x+=le,fe.z+=R)}else{let le=i.rng()*Math.PI*2;fe.set(Zn(Y.x+Math.cos(le)*26,-52,52),0,Zn(Y.z+Math.sin(le)*26,-38,38))}return P==="gull"&&fe.y<2.5&&(fe.y=6+i.rng()*3),fe}function K(P,V,Y){let L=null;try{L=i.enemies.spawn(P,V,Y)}catch(Z){console.error("[game] enemies.spawn threw",Z)}return L}function ie(){if(s.campaign?.stage>1)return;let P=s.playerStart&&s.playerStart.pos||n.pos;for(let V of["gull","hound"])for(let Y=0;Y<Yi.patrol[V];Y++)K(V,Q(V,{minDist:32,from:P,preferHidden:!0}),{state:"patrol"})}function F(P){let V=Yi.waves[Math.min(P,Yi.waves.length-1)],Y=[];for(let oe=0;oe<V.gull;oe++)Y.push("gull");for(let oe=0;oe<V.hound;oe++)Y.splice(Math.min(Y.length,1+oe*2),0,"hound");let L=0,Z=0;Y.forEach((oe,fe)=>{let le=Q(oe);L+=le.x-n.pos.x,Z+=le.z-n.pos.z,c.queue.push({type:oe,pos:le,at:c.time+1.6+fe*Yi.spawnStagger})}),c.waveHot=30;let J=(Math.atan2(L,-Z)*180/Math.PI+360)%360;o.warn&&o.warn("发现敌情 · "+jC[Math.round(J/45)%8],3.4)}function X(P){if(s.campaign?.stage>1){c.queue.length=0;c.waveHot=0;return;}let V=ne();for(let Y=0;Y<c.queue.length;Y++){let L=c.queue[Y];if(c.time<L.at)continue;if(V>=Yi.maxAlive){L.at=c.time+1;continue}if(!K(L.type,L.pos,{state:"alert",target:n.pos})&&!i.enemies.stub&&(L.tries=(L.tries||0)+1)<6){L.at=c.time+1.5;continue}c.queue.splice(Y,1),a(i.enemies,"alert",n.pos,60);break}if(c.allCut&&!(i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1)){if(c.pursuitT-=P,c.pursuitT<=0&&c.pursuitLeft>0&&!c.queue.length&&V<Yi.pursuitMinAlive){c.pursuitT=Yi.pursuitEvery,c.pursuitLeft--;let Y=i.rng()<.6?"gull":"hound";c.queue.push({type:Y,pos:Q(Y),at:c.time+.5})}c.pursuitT<=0&&(c.pursuitT=4,a(i.enemies,"alert",n.pos,90))}}function ne(){try{return i.enemies.aliveCount?i.enemies.aliveCount():i.enemies.list.filter(P=>P.alive).length}catch{return 0}}function re(P){let V=i.enemies&&i.enemies.list||[];for(let Y=0;Y<V.length;Y++){let L=V[Y];if(L&&L.alive&&L.pos&&Math.hypot(L.pos.x-n.pos.x,L.pos.z-n.pos.z)<P)return!0}return!1}i.events.on("enemy:alert",()=>{c.alertT=10,_.state==="playing"&&!c.contactSaid&&(c.contactSaid=!0,o.radio&&o.radio(_l.contact,3.2))}),i.events.on("player:hit",()=>{c.alertT=Math.max(c.alertT,8)}),i.events.on("player:rescued",()=>{_.state==="playing"&&o.message("已从水中获救",2.5)});function $(){let P=null,V=Yi.interactRange;for(let Y of c.relays){if(Y.cut)continue;let L=Y.o.pos.x-n.pos.x,Z=Y.o.pos.z-n.pos.z,J=Math.hypot(L,Z);J>V||Math.abs((Y.o.pos.y||0)-n.pos.y)>2.5||J>.9&&(L*n.forward.x+Z*n.forward.z)/(J*Math.max(.2,Math.hypot(n.forward.x,n.forward.z)))<Yi.interactFacing||(P=Y,V=J)}return P}function ue(P){if(s.campaign?.stage>1&&!s.campaign.canExtract())return;let V=n.alive?$():null;for(let L of c.relays)L.cut||(L===V&&r.down("interact")?(L.cutting||(L.cutting=!0,O(L.o,"cutting")),L.t+=P/Yi.cutSeconds,i.events.emit("objective:progress",{id:L.id,t:Math.min(1,L.t)}),L.t>=1&&me(L)):L.t>0&&(L.t=Math.max(0,L.t-P*1.6),L.cutting&&(L.cutting=!1,O(L.o,"live"),i.events.emit("objective:progress",{id:L.id,t:0}))));V&&!V.cut?o.setPrompt&&o.setPrompt("切断中继 "+V.short,Fo(V.t)):o.setPrompt&&o.setPrompt(null);let Y=s.extraction;if(Y&&Y.pos){let L=Math.hypot(Y.pos.x-n.pos.x,Y.pos.z-n.pos.z),Z=L<(Y.radius||2.5)&&Math.abs(Y.pos.y-n.pos.y)<3.5;Z&&c.allCut&&n.alive?((!s.campaign||s.campaign.canExtract())&&(!i.level.cityGameplay||i.level.cityGameplay.allowExtraction())&&ee()):Z&&!c.allCut&&c.extractHint<=0&&(c.extractHint=8,o.message("中继尚未断开，撤离区尚未开放",3.5)),c.extractHint=Math.max(0,c.extractHint-P)}}function me(P){P.cut=!0,P.cutting=!1,P.t=1,c.cut++,O(P.o,"cut");let V=c.relays.length;i.events.emit("objective:done",{id:P.id,index:c.cut,total:V}),o.setRelays&&o.setRelays(c.cut,V),o.setPrompt&&o.setPrompt(null),n.addShake(.18),F(c.cut-1),c.cut>=V?(c.allCut=!0,c.pursuitLeft=Yi.pursuitExtra,c.pursuitT=12,i.events.emit("objective:all",{}),!s.campaign&&o.radio&&o.radio(_l.all,4.5)):o.radio&&o.radio(_l.cut[Math.min(c.cut-1,_l.cut.length-1)],3.6),o.setObjective(D()),q()}i.events.on("player:dead",()=>{_.state!=="playing"&&_.state!=="paused"||(r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),o.clearRadio&&o.clearRadio(),l.setDead({time:c.time,relays:c.cut,total:c.relays.length}),M("dead"))});function ee(){n.invulnerable=!0,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),i.events.emit("extraction:reached",{}),o.clearRadio&&o.clearRadio(),o.radio&&o.radio(_l.done,2.2);let P=i.combat&&i.combat.stats||{shots:0,hits:0,kills:0},V=P.shots>0?Zn(P.hits/P.shots,0,1):null,Y=(c.time<270?2:c.time<400?1:0)+(V>=.5?2:V>=.3?1:0)+(c.retries===0?1:0),L=["险象环生","火力全开","稳扎稳打","干净利落","精准果断","完美突击"][Y];l.setDebrief({time:c.time,accuracy:V,kills:P.kills||0,retries:c.retries,rating:L}),M("complete")}function B(P){switch(u+=P,_.state){case"title":return z(P),!1;case"intro":return e.fade=1-sl(.25,Math.min(h,2.6),u),!f&&u>.5&&(f=!0,l.locationCard(!0)),!p&&u>1.3&&(p=!0,o.radio&&o.radio(s.campaign?.introText||_l.intro,4.2)),u>h-.6&&!o.root?.classList.contains("on")&&(o.show(!0),o.setObjective(D())),u>=h&&(l.locationCard(!1),e.fade=0,T()),!0;case"playing":{if(c.time+=P,e.fade=kn(e.fade||0,0,6,P),d>0&&(d-=P),r.pressed("pause"))return G(),!1;if(ue(P),_.state!=="playing")return!0;X(P),c.alertT=Math.max(0,c.alertT-P),c.waveHot=Math.max(0,c.waveHot-P);let V=ne();c.waveHot>0&&V===0&&!c.queue.length&&c.waveHot<24&&(c.waveHot=0);let Y=c.allCut||c.queue.length||c.waveHot>0&&V>0?1:c.alertT>0||V>0&&re(26)?.6:.15;return Y!==c.intensity&&(c.intensity=Y,a(i.audio,"setIntensity",Y)),r.mode==="lock"&&!r.locked&&!r.touch&&!i.params.shot&&!i.params.autostart?(y-=P,y<=0&&(y=2,o.message(r.describeMode(),2.6))):y=.8,!c.lowSaid&&n.alive&&n.health<30&&(c.lowSaid=!0,o.radio&&o.radio(_l.low,3)),!0}case"paused":return d>0?d-=P:r.pressed("pause")&&(l.closePanel()||j(!1)),!1;case"dead":return e.saturation=kn(e.saturation??1,.12,2.2,P),e.fade=kn(e.fade||0,.55,1.4,P),u>1.5&&l.screen!=="dead"&&(l.show("dead"),a(i.audio,"setIntensity",.15)),!0;case"complete":return e.fade=kn(e.fade||0,.72,.9,P),e.saturation=kn(e.saturation??1,t*.7,1,P),u>3.3&&l.screen!=="complete"&&(l.show("complete"),a(i.audio,"setIntensity",.15)),!0}return!1}return w(),n.enabled=!1,o.show(!1),a(i.weapon,"setVisible",!1),r.setGameplay&&r.setGameplay(!1),a(i.audio,"setIntensity",.15),i.params.shot||i.params.autostart||l.show("title"),_}var gM={mats:qg,level:cv,backdrop:mv,ground:vv,fx:Sv,weapon:Xv,enemies:ex,props:$g,render:Vg};window.__frames=0;window.__ready=!1;window.__fatal=null;window.__errors=[];var vM=document.getElementById("boot"),xM=document.getElementById("boot-msg"),yM=document.getElementById("boot-fill");function bM(i){window.__fatal=String(i),console.error("[fatal] "+i);let e=document.getElementById("fatal");e||(e=document.createElement("div"),e.id="fatal",document.getElementById("app").appendChild(e)),e.textContent="零点突袭启动失败："+i}window.addEventListener("error",i=>{window.__errors.push(String(i.message))});{let i=console.error.bind(console);console.error=(...e)=>{try{window.__errors.push(e.map(t=>t&&t.stack||String(t)).join(" ").slice(0,400))}catch{}i(...e)}}var KC=()=>new Promise(i=>setTimeout(i,0));async function Nr(i,e){xM&&(xM.textContent=i),yM&&(yM.style.width=Math.round(e*100)+"%"),await KC()}
 // Render an isolated copy while retaining the actual in-game geometries and materials.
 function installModelGallery(game) {
   const T = game.THREE;
   let scene, camera, holder, panel, nameLabel, opener;
-  let index = 0, yaw = 0, pitch = 0, radius = 1;
-  const choices = [...cyberWeaponProfiles.map(p => p.name), '主控机甲 · 闸卫'];
+  let index = 0, yaw = 0, pitch = 0, radius = 1, scanClock = 0, visorScan = null;
+  const choices = [...cyberWeaponProfiles.map(p => p.name), '主控机甲 · 闩卫'];
   const native = !!window.__TT_MINIGAME__;
   function meshTree(source) {
-    const copy = source.isMesh ? new T.Mesh(source.geometry, source.material) : new T.Group();
+    const copy = source.isMesh ? new T.Mesh(source.geometry, source.userData.galleryMaterial || source.material) : new T.Group();
     copy.position.copy(source.position);
+    if (source.userData.galleryOpenX !== undefined) copy.position.x = source.userData.galleryOpenX;
+    if (source.userData.visorScan) copy.name = "gallery-visor-scan";
     copy.quaternion.copy(source.quaternion);
     copy.scale.copy(source.scale);
     for (const child of source.children) {
@@ -7411,6 +7431,8 @@ function installModelGallery(game) {
     copy.position.sub(sphere.center);
     holder.clear();
     holder.add(copy);
+    visorScan = copy.getObjectByName("gallery-visor-scan");
+    scanClock = 0;
     index = selected;
     if (nameLabel) nameLabel.textContent = choices[index];
     yaw = boss ? 0.5 : 1.28;
@@ -7430,12 +7452,12 @@ function installModelGallery(game) {
     if (game.game?.state !== 'title' || !game.weapon?.galleryRoot) return;
     if (!scene) {
       scene = new T.Scene();
-      scene.background = new T.Color(0x111c25);
+      scene.background = new T.Color(0x12151c);
       holder = new T.Group();
       scene.add(holder, new T.HemisphereLight(0xf6fcff, 0x8994a6, 2.3));
       const key = new T.DirectionalLight(0xffffff, 3);
       key.position.set(2, 4, 3);
-      const rim = new T.DirectionalLight(0x98dce4, 2);
+      const rim = new T.DirectionalLight(0x00e5ff, 1.25);
       rim.position.set(-2, 1, -3);
       scene.add(key, rim);
       camera = new T.PerspectiveCamera(35, 1, 0.01, 150);
@@ -7470,6 +7492,10 @@ function installModelGallery(game) {
     camera.far = distance + 2 * radius;
     camera.position.set(distance * Math.sin(yaw) * Math.cos(pitch), distance * Math.sin(pitch), distance * Math.cos(yaw) * Math.cos(pitch));
     camera.lookAt(0, 0, 0);
+    if (visorScan) {
+      scanClock += dt || 0;
+      visorScan.position.y = .57 + Math.sin(scanClock * 3.2) * .034;
+    }
     camera.updateProjectionMatrix();
     renderer.setRenderTarget(null);
     renderer.clear();
@@ -7526,9 +7552,13 @@ function setupMechPreview(g) {
   const T=g.THREE;
   g.input.setGameplay?.(false);g.player.enabled=false;g.player.invulnerable=true;
   g.weapon.setVisible?.(false);g.hud.show?.(false);g.enemies.clear?.();
+  g.level?.cityGameplay?.boss?.previewPose();
+  g.game.update = () => false;
+  if (g.render.post) g.render.post.fade = 0;
+  document.getElementById('ui').style.visibility = 'hidden';
   document.body.classList.add('mech-preview');
   const panel=document.createElement('div');panel.className='mech-view-panel';
-  panel.innerHTML='<small>ZERO BREACH // ZW-07</small><b>闸卫 · 实机预览</b><span>游戏内模型与场景实时渲染</span><div><button data-angle="front">正面</button><button data-angle="quarter">侧前方</button><button data-angle="back">背面</button><button data-angle="play">进入游戏</button></div>';
+  panel.innerHTML='<small>ZERO BREACH // ZW-07</small><b>闩卫 · 实机预览</b><span>游戏内模型与场景实时渲染</span><div><button data-angle="front">正面</button><button data-angle="quarter">侧前方</button><button data-angle="back">背面</button><button data-angle="play">进入游戏</button></div>';
   document.getElementById('app').appendChild(panel);
   let angle='quarter';
   function position() {

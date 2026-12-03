@@ -640,7 +640,7 @@ class CanvasUI {
     // 副标题简述
     ctx.fillStyle = C.boneDim;
     ctx.font = '12px sans-serif';
-    ctx.fillText('切断分布在城市三处的中继闸，突破封锁并击败主控机甲 · 闸卫。', lx, topY + titleSize + 44);
+    ctx.fillText('切断分布在城市三处的中继闸，突破封锁并击败主控机甲 · 闩卫。', lx, topY + titleSize + 44);
 
     // 三幕战役卡片（ACT 01 / 02 / 03）
     const cardAreaW = Math.min(440, w - sl - 236);
@@ -651,7 +651,7 @@ class CanvasUI {
     const acts = [
       { k: 'ACT 01', t: '霓虹城区', d: '切断三处中继闸', accent: C.valorant },
       { k: 'ACT 02', t: '北区物流站', d: '回收加密数据', accent: C.signal },
-      { k: 'ACT 03', t: '能源熔炉', d: '决战机甲闸卫', accent: C.signal }
+      { k: 'ACT 03', t: '能源熔炉', d: '决战机甲闩卫', accent: C.signal }
     ];
     acts.forEach((a, idx) => {
       const cx = lx + idx * (cardW + gap);
@@ -794,7 +794,7 @@ class CanvasUI {
       ctx.fill();
       ctx.fillStyle = C.valorantHot;
       ctx.font = 'bold 10px sans-serif';
-      ctx.fillText('主控机甲 · 闸卫', w / 2, by + 12);
+      ctx.fillText('主控机甲 · 闩卫', w / 2, by + 12);
       ctx.fillStyle = 'rgba(236, 232, 225, 0.16)';
       ctx.fillRect(bx + 10, by + 18, bw - 20, 6);
       ctx.fillStyle = C.valorant;
