@@ -1,0 +1,13 @@
+{
+  "appid": "touristappid",
+  "projectname": "零点突袭",
+  "compileType": "game",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true
+  },
+  "condition": {}
+}
