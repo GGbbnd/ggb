@@ -370,6 +370,7 @@ class CanvasUI {
           }
         } else if (btn.id === 'interact') {
           this.holdActions.add('interact');
+          this.pulseActions.add('interact');
         } else if (btn.id === 'ads') {
           this.adsToggle = !this.adsToggle;
         } else if (btn.id === 'crouch') {
@@ -892,7 +893,7 @@ class CanvasUI {
       ctx.fillStyle = C.bone;
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('按住[交互] ' + hud.promptLabel, cx, py + 4);
+      ctx.fillText((hud.promptMode === 'tap' ? '点按[交互] ' : '按住[交互] ') + hud.promptLabel, cx, py + 4);
       if (hud.promptProgress > 0) {
         ctx.fillStyle = C.signal;
         ctx.fillRect(cx - 86, py + 11, 172 * Math.min(1, hud.promptProgress), 3);
