@@ -11,18 +11,18 @@ Ks 0.172 0.172 0.172
 Ns 66.0
 d 1.0
 
-newmtl edge_art
-Kd 0.95000 0.95000 0.95000
-Ks 0.298 0.298 0.298
-Ns 67.8
-d 1.0
-map_Kd PAC-9-surface.jpg
-
 newmtl edge_edge
 Kd 0.14902 0.14510 0.14902
 Ks 0.298 0.298 0.298
 Ns 67.8
 d 1.0
+
+newmtl charcoal_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.114 0.114 0.114
+Ns 12.5
+d 1.0
+map_Kd PAC-9-surface.jpg
 
 newmtl alloy_art
 Kd 0.95000 0.95000 0.95000
@@ -36,6 +36,13 @@ Kd 0.36863 0.37647 0.38039
 Ks 0.424 0.424 0.424
 Ns 81.4
 d 1.0
+
+newmtl edge_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.298 0.298 0.298
+Ns 67.8
+d 1.0
+map_Kd PAC-9-surface.jpg
 
 newmtl graphite_art
 Kd 0.95000 0.95000 0.95000
