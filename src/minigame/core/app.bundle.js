@@ -9942,6 +9942,103 @@ function buildEastFoundry(i, city, root) {
     for(let dx=-.9;dx<=.9;dx+=.3)box(worn,.08,.5,.045,x+dx,1.05,z+.7,{bevel:0});
     coverPoints.push(new T.Vector3(x,0,z>0?z+1.8:z-1.8));
   }
+  // =========================================================================
+  // 1) 新增二楼平台建筑（二层为写实楼顶天台风格 + 双侧防滑钢梯 + 天台防爆掩体群）
+  // 坐标范围 X: 96.5..110.5 (宽14m), Z: 13.8..21.8 (深8m), 二楼天台标高 Y = 4.20m
+  // =========================================================================
+  {
+    const bx=103.5,bz=17.8,bw=14.0,bd=8.0,roofY=4.20;
+    // 一楼工业配电控制楼底座与主体
+    solid(concrete,bw+.36,.36,bd+.36,bx,.18,bz,"boss-2f-plinth");
+    solid(painted,bw,3.64,bd,bx,2.18,bz,"boss-2f-body");
+    // 一楼立面重钢工字柱、深凹卷帘门与散热百叶细节
+    for(const px of [96.75,100.1,103.5,106.9,110.25]) {
+      box(steel,.32,3.95,.36,px,2.05,13.72);
+      box(steel,.32,3.95,.36,px,2.05,21.88);
+    }
+    for(const bayX of [98.4,103.5,108.6]) {
+      box(steel,2.65,2.95,.14,bayX,1.68,13.76);
+      for(let sy=.45;sy<=2.85;sy+=.24)box(galv,2.45,.05,.06,bayX,sy,13.68,{bevel:0});
+      box(cyan,2.1,.045,.05,bayX,3.25,13.7,{cast:false});
+    }
+    label("二号配电天台 · 两侧登梯",100.2,3.62,13.69,"z-",.24);
+
+    // 二楼天台防水混凝土楼板与重钢包边檐口（玩家可直接站立在 Y = 4.20m）
+    box(concrete,bw+.44,.28,bd+.44,bx,roofY-.14,bz,{bevel:.02});
+    city.col(bx-bw/2-.2,roofY-.28,bz-bd/2-.2,bx+bw/2+.2,roofY,bz+bd/2+.2,"concrete",{noNav:true,tag:"boss-2f-deck"});
+    box(worn,bw+.56,.12,bd+.56,bx,roofY-.04,bz,{bevel:0});
+    for(let gx=bx-bw/2+2;gx<bx+bw/2;gx+=2.3)box(painted,.03,.008,bd-.2,gx,roofY+.005,bz,{bevel:0,cast:false});
+    for(let gz=bz-bd/2+2;gz<bz+bd/2;gz+=2.0)box(painted,bw-.2,.008,.03,bx,roofY+.005,gz,{bevel:0,cast:false});
+
+    // 双侧宽幅防滑钢构登顶楼梯（西梯 X:92.3->96.5，东梯 X:114.7->110.5，每级高 0.30m 丝滑直跑无需跳跃）
+    const steps=14,sRun=4.2/steps,sRise=roofY/steps,stZ=16.4,stW=2.7;
+    for(const dir of [-1,1]) {
+      const startX=dir<0?92.3:114.7;
+      for(let s=0;s<steps;s++) {
+        const x0=dir<0?(startX+s*sRun):(startX-(s+1)*sRun);
+        const x1=dir<0?(startX+(s+1)*sRun+.05):(startX-s*sRun+.05);
+        const topY=(s+1)*sRise;
+        const cx=(x0+x1)*.5;
+        box(worn,sRun+.06,.08,stW,cx,topY-.04,stZ,{bevel:0});
+        box(galv,sRun+.06,.02,.06,cx,topY-.01,stZ-stW/2,{bevel:0});
+        city.col(Math.min(x0,x1),0,stZ-stW/2,Math.max(x0,x1),topY,stZ+stW/2,"metal",{noNav:true,tag:"boss-2f-stair"});
+      }
+      const xBot=dir<0?92.3:114.7,xTop=dir<0?96.5:110.5;
+      for(const rz of [stZ-stW/2-.06,stZ+stW/2+.06]) {
+        pipe(xBot,.15,rz,xTop,roofY+.05,rz,.07,steel);
+        pipe(xBot,1.05,rz,xTop,roofY+1.05,rz,.035,galv);
+        pipe(xBot,.6,rz,xTop,roofY+.6,rz,.025,galv);
+        for(let p=0;p<=4;p++) {
+          const t=p/4,px=xBot+(xTop-xBot)*t,py=roofY*t;
+          pipe(px,py,rz,px,py+1.05,rz,.028,steel);
+        }
+      }
+      // 外侧防跌落碰撞护栏
+      city.col(Math.min(xBot,xTop),0,stZ+stW/2,Math.max(xBot,xTop),roofY+1.1,stZ+stW/2+.14,"metal",{noNav:true,tag:"boss-2f-rail"});
+    }
+
+    // 二楼“楼顶天台风格”女儿墙、前排射击防爆掩体垛与天台机电设备掩体
+    // 后沿女儿墙 + 侧翼矮墙（留出 15.0..17.8 楼梯口）
+    solid(concrete,bw+.2,1.12,.32,bx,roofY+.56,bz+bd/2-.08,"boss-2f-parapet");
+    box(worn,bw+.28,.08,.38,bx,roofY+1.15,bz+bd/2-.08);
+    for(const side of [-1,1]) {
+      const sx=bx+side*(bw/2-.08);
+      solid(concrete,.3,1.08,3.6,sx,roofY+.54,19.9,"boss-2f-sidewall");
+      box(worn,.36,.08,3.66,sx,roofY+1.11,19.9);
+    }
+    // 天台南沿（正对 Boss 场地 Z=14.15）三座交错防爆射击掩体 + 垛口护栏
+    for(const cx of [98.5,103.5,108.5]) {
+      solid(concrete,2.95,1.05,.58,cx,roofY+.525,14.16,"boss-2f-cover");
+      box(hazard,2.75,.22,.04,cx,roofY+.78,13.85,{bevel:0});
+      box(worn,3.05,.09,.66,cx,roofY+1.08,14.16);
+      // 中央加高防弹窥视护盾（蹲下全挡，站立越顶射击）
+      solid(steel,1.15,.28,.16,cx,roofY+1.24,13.98,"boss-2f-shield");
+      coverPoints.push(new T.Vector3(cx,roofY,15.2));
+    }
+    for(const gx of [101.0,106.0]) {
+      pipe(gx-1.0,roofY+.92,14.05,gx+1.0,roofY+.92,14.05,.032,galv);
+      pipe(gx-1.0,roofY+.48,14.05,gx+1.0,roofY+.48,14.05,.024,galv);
+    }
+    // 楼顶风格机电掩体 1：双风机屋顶冷水机组（HVAC Chiller，可挡空中无人机与弹幕）
+    solid(blue,2.5,1.38,1.35,99.6,roofY+.69,19.55,"boss-2f-hvac");
+    box(worn,2.58,.1,1.42,99.6,roofY+1.42,19.55);
+    for(const fx of [98.95,100.25]) {
+      cylinder(steel,.44,.16,fx,roofY+1.52,19.55,{seg:14});
+      ring(galv,.42,.035,fx,roofY+1.61,19.55);
+    }
+    for(let lv=0;lv<5;lv++)box(galv,2.1,.035,.04,99.6,roofY+.32+lv*.2,18.85,{bevel:0});
+    pipe(98.3,roofY+.55,19.55,97.4,roofY+.55,19.55,.08,rust);
+    pipe(97.4,roofY+.55,19.55,97.4,roofY+.05,19.55,.08,rust);
+    // 楼顶风格机电掩体 2：高压配电箱与加固物资箱堆
+    solid(orange,1.55,1.45,.95,107.5,roofY+.725,19.7,"boss-2f-cabinet");
+    box(worn,1.62,.09,1.02,107.5,roofY+1.48,19.7);
+    solid(steel,1.35,.92,1.15,105.7,roofY+.46,19.5,"boss-2f-crate");
+    box(hazard,1.25,.18,.04,105.7,roofY+.68,18.9,{bevel:0});
+    // 屋顶通信天线桅杆
+    pipe(109.8,roofY,21.2,109.8,roofY+3.8,21.2,.055,galv);
+    box(cyan,.16,.16,.16,109.8,roofY+3.9,21.2,{cast:false});
+  }
+
   for(const [x,z,width] of [[98,-8.5,3.2],[99.5,8.8,3.4],[117,-10.4,3.2],[120,10.2,3.4],[128.5,-4.5,3],[128.5,4.5,3]]) {
     barrier(x,z,width);
     coverPoints.push(new T.Vector3(x,0,z+(z>0?1.4:-1.4)));
@@ -9956,12 +10053,406 @@ function buildEastFoundry(i, city, root) {
   for(const z of [-2.7,2.7])box(cyan,5.4,.024,.065,132,.025,z,{cast:false});
   for(const x of [129.3,134.7])box(cyan,.065,.024,5.4,x,.025,0,{cast:false});
   label("东闸撤离",135.04,3.8,-1.5,"x-",.28);
-  const lights=[{p:[76,5,-17.5],color:0x5bcbd8,intensity:28,distance:15},{p:[78,5.8,25],color:0xffc78c,intensity:28,distance:15},{p:[94,4.2,-14.5],color:0x51bfc8,intensity:38,distance:13}];
+
+  // =========================================================================
+  // 2) Boss 决战区赛博巨幅电子大屏（待机：机器人守卫动画 -> 启动Boss：入侵感叹号警报）
+  //    + 场地四角联动探照大灯塔 + WebAudio 工业防空警报拉响
+  // =========================================================================
+  const bossDyn=new T.Group();bossDyn.name="boss-cyber-stage";root.add(bossDyn);
+  const isMob=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+
+  // 东端主巨幕龙门钢构支架（X = 135.0, Y = 11.2, Z = 0, 屏幕 15.6m × 7.8m，正对全场）
+  for(const sz of [-8.2,8.2]) {
+    solid(steel,.46,15.6,.58,135.25,7.8,sz,"boss-screen-pylon");
+    pipe(135.25,5.0,sz,136.6,0.3,sz,.12,galv);
+  }
+  box(steel,.75,8.6,16.8,135.2,11.2,0);
+  box(worn,.95,.36,17.2,135.1,15.65,0);
+  box(worn,.95,.32,17.2,135.1,6.78,0);
+  // 二楼天台后沿同步战术副屏支架（X = 103.5, Y = 7.7, Z = 21.65, 屏幕 6.8m × 3.4m）
+  for(const sx of [100.3,106.7])pipe(sx,4.2,21.65,sx,9.6,21.65,.11,steel);
+  box(steel,7.2,3.8,.36,103.5,7.7,21.72);
+  box(worn,7.5,.22,.48,103.5,9.7,21.72);
+
+  const bsw=isMob?320:512,bsh=isMob?160:256;
+  const bsCanvas=document.createElement("canvas");bsCanvas.width=bsw;bsCanvas.height=bsh;
+  const bsCtx=bsCanvas.getContext("2d");
+  const bsTex=new T.CanvasTexture(bsCanvas);
+  bsTex.colorSpace=T.SRGBColorSpace;bsTex.generateMipmaps=false;
+  bsTex.minFilter=T.LinearFilter;bsTex.magFilter=T.LinearFilter;
+  const bsMat=new T.MeshStandardMaterial({
+    color:0x101820,map:bsTex,emissive:0xffffff,emissiveMap:bsTex,
+    emissiveIntensity:2.35,roughness:.32,metalness:.2
+  });
+  const mainScreenMesh=new T.Mesh(new T.PlaneGeometry(15.6,7.8),bsMat);
+  mainScreenMesh.position.set(134.76,11.2,0);mainScreenMesh.rotation.y=-Math.PI/2;
+  bossDyn.add(mainScreenMesh);
+  const roofScreenMesh=new T.Mesh(new T.PlaneGeometry(6.8,3.4),bsMat);
+  roofScreenMesh.position.set(103.5,7.7,21.5);roofScreenMesh.rotation.y=0;
+  // 面朝南侧决战场地（-Z -> rotation.y = Math.PI? PlaneGeometry 默认法线 +Z，朝南需 Math.PI；但从场地往北看是看 -Z 方向即法线朝 -Z = Math.PI！）
+  roofScreenMesh.rotation.y=Math.PI;
+  bossDyn.add(roofScreenMesh);
+
+  // 场地四角重型探照大灯塔（西北二楼天台角 + 东北 + 西南 + 东南）
+  const spotSpecs=[
+    {x:96.85,y:7.35,z:14.15,towerBase:4.2,phase:0},
+    {x:126.8,y:8.45,z:14.8, towerBase:0,  phase:1.57},
+    {x:97.2, y:8.45,z:-13.8,towerBase:0,  phase:3.14},
+    {x:126.8,y:8.45,z:-14.8,towerBase:0,  phase:4.71}
+  ];
+  const lensOffMat=new T.MeshStandardMaterial({color:0x16242c,emissive:0x1d404a,emissiveIntensity:.35,roughness:.25});
+  const lensOnMat=new T.MeshStandardMaterial({color:0xffffff,emissive:0xc8f6ff,emissiveIntensity:4.6,roughness:.12});
+  const strobeOffMat=new T.MeshStandardMaterial({color:0x381216,emissive:0x400a10,emissiveIntensity:.2,roughness:.35});
+  const strobeOnMat=new T.MeshStandardMaterial({color:0xff3b4b,emissive:0xff2a3c,emissiveIntensity:4.8,roughness:.2});
+  const coneUniformTime={value:0};
+  const spotConeMat=new T.ShaderMaterial({
+    uniforms:{uTime:coneUniformTime,uColor:{value:new T.Color(0xb8f3ff)}},
+    vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+    fragmentShader:`varying vec2 vUv;uniform float uTime;uniform vec3 uColor;void main(){
+      float rim=pow(max(0.0,sin(vUv.x*3.14159265)),1.6);
+      float fade=smoothstep(0.0,0.08,vUv.y)*(1.0-smoothstep(0.22,1.0,vUv.y));
+      float dust=0.9+0.1*sin(vUv.y*34.0-uTime*3.2);
+      gl_FragColor=vec4(uColor*1.35,rim*fade*dust*0.19);
+      \n#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
+    transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,fog:false
+  });
+  const spotPoolMat=new T.ShaderMaterial({
+    uniforms:{uColor:{value:new T.Color(0xbaf4ff)}},
+    vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+    fragmentShader:`varying vec2 vUv;uniform vec3 uColor;void main(){
+      vec2 p=vUv*2.0-1.0;float f=pow(max(0.0,1.0-dot(p,p)),2.2);
+      gl_FragColor=vec4(uColor,f*0.24);
+      \n#include <tonemapping_fragment>\n#include <colorspace_fragment>}`,
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2
+  });
+
+  const searchlights=[];
+  for(const sp of spotSpecs) {
+    const hTower=sp.y-.55-sp.towerBase;
+    if(sp.towerBase===0) {
+      solid(concrete,1.35,.32,1.35,sp.x,.16,sp.z,"searchlight-base");
+      city.col(sp.x-.55,0,sp.z-.55,sp.x+.55,sp.y,sp.z+.55,"metal",{tag:"searchlight-tower"});
+    }
+    for(const dx of [-.38,.38])for(const dz of [-.38,.38]) {
+      pipe(sp.x+dx,sp.towerBase+.2,sp.z+dz,sp.x+dx*.62,sp.y-.55,sp.z+dz*.62,.045,steel);
+    }
+    for(let ly=sp.towerBase+1.4;ly<sp.y-.8;ly+=1.6) {
+      box(galv,.76,.05,.76,sp.x,ly,sp.z,{bevel:0});
+    }
+    box(worn,1.15,.14,1.15,sp.x,sp.y-.5,sp.z);
+    // 顶部红色入侵爆闪警示灯
+    const pole=new T.Mesh(new T.CylinderGeometry(.035,.035,.65,8),steel);
+    pole.position.set(sp.x,sp.y+.25,sp.z);bossDyn.add(pole);
+    const strobe=new T.Mesh(new T.SphereGeometry(.16,10,8),strobeOffMat);
+    strobe.position.set(sp.x,sp.y+.62,sp.z);bossDyn.add(strobe);
+
+    // 可旋转探照大灯万向灯头 + 32m 体积光束（Geometry 沿 +Z 延伸以便直接 lookAt 目标点！）
+    const gimbal=new T.Group();gimbal.position.set(sp.x,sp.y,sp.z);bossDyn.add(gimbal);
+    const barrel=new T.Mesh(new T.CylinderGeometry(.34,.28,.78,14).rotateX(Math.PI/2),steel);
+    gimbal.add(barrel);
+    const cowl=new T.Mesh(new T.CylinderGeometry(.4,.34,.18,14).rotateX(Math.PI/2),worn);
+    cowl.position.z=.42;gimbal.add(cowl);
+    const lens=new T.Mesh(new T.CircleGeometry(.31,14),lensOffMat);
+    lens.position.z=.44;gimbal.add(lens);
+
+    const beamLen=32;
+    const coneGeo=new T.CylinderGeometry(.32,3.4,beamLen,16,1,true);
+    coneGeo.rotateX(-Math.PI/2);coneGeo.translate(0,0,beamLen/2+.45);
+    const cone=new T.Mesh(coneGeo,spotConeMat);
+    cone.visible=false;cone.frustumCulled=false;cone.renderOrder=4;
+    gimbal.add(cone);
+
+    const pool=new T.Mesh(new T.PlaneGeometry(7.2,7.2).rotateX(-Math.PI/2),spotPoolMat);
+    pool.position.set(112,.022,0);pool.visible=false;pool.renderOrder=2;
+    bossDyn.add(pool);
+
+    gimbal.lookAt(112,1.5,0);
+    searchlights.push({sp,gimbal,lens,cone,pool,strobe,target:new T.Vector3(112,1.2,0)});
+  }
+
+  // 探照灯开启后的场地中央冷白强聚光与红色警戒环境补光
+  const arenaSpotLight=new T.PointLight(0xd8f6ff,0,38,1.7);
+  arenaSpotLight.position.set(112,11.5,0);arenaSpotLight.userData.busy=true;root.add(arenaSpotLight);
+  const arenaAlertLight=new T.PointLight(0xff384c,0,28,1.9);
+  arenaAlertLight.position.set(129,9.5,0);arenaAlertLight.userData.busy=true;root.add(arenaAlertLight);
+
+  // WebAudio 实时合成工业防空/入侵拉响警报（零外部音频依赖，兼容 Web 与小游戏）
+  let bossAlertActive=false,demoAlertOverride=false,sirenTimer=null;
+  function playIntrusionSiren() {
+    if(i.params?.noaudio)return;
+    const AC=typeof window!=="undefined"&&(window.AudioContext||window.webkitAudioContext);
+    if(!AC)return;
+    try {
+      const ctx=playIntrusionSiren._ctx||(playIntrusionSiren._ctx=new AC());
+      if(ctx.state==="suspended")ctx.resume?.().catch?.(()=>{});
+      const now=ctx.currentTime;
+      const master=ctx.createGain();
+      const vol=Math.min(1,Math.max(0,i.game?.menus?.settings?.volume??.8))*.24;
+      master.gain.setValueAtTime(vol,now);
+      master.connect(ctx.destination);
+
+      // 连续 5 声工业双谐波拉响警报（380Hz ↗ 840Hz ↘ 410Hz）
+      for(let c=0;c<5;c++) {
+        const t0=now+c*1.25;
+        const osc1=ctx.createOscillator(),osc2=ctx.createOscillator();
+        const flt=ctx.createBiquadFilter(),env=ctx.createGain();
+        osc1.type="sawtooth";osc2.type="triangle";
+        flt.type="bandpass";flt.frequency.setValueAtTime(920,t0);flt.Q.value=1.8;
+        osc1.frequency.setValueAtTime(380,t0);
+        osc1.frequency.exponentialRampToValueAtTime(840,t0+.62);
+        osc1.frequency.exponentialRampToValueAtTime(410,t0+1.18);
+        osc2.frequency.setValueAtTime(383,t0);
+        osc2.frequency.exponentialRampToValueAtTime(846,t0+.62);
+        osc2.frequency.exponentialRampToValueAtTime(413,t0+1.18);
+        env.gain.setValueAtTime(.001,t0);
+        env.gain.linearRampToValueAtTime(.95,t0+.1);
+        env.gain.setValueAtTime(.9,t0+.92);
+        env.gain.exponentialRampToValueAtTime(.001,t0+1.2);
+        osc1.connect(flt);osc2.connect(flt);flt.connect(env);env.connect(master);
+        osc1.start(t0);osc2.start(t0);osc1.stop(t0+1.22);osc2.stop(t0+1.22);
+      }
+    } catch(e) {}
+  }
+
+  function triggerBossAlert(active, withSiren=false) {
+    bossAlertActive=!!active;
+    for(const sl of searchlights) {
+      sl.cone.visible=bossAlertActive;
+      sl.pool.visible=bossAlertActive;
+      sl.lens.material=bossAlertActive?lensOnMat:lensOffMat;
+      if(!bossAlertActive)sl.strobe.material=strobeOffMat;
+    }
+    if(!bossAlertActive) {
+      arenaSpotLight.intensity=0;
+      arenaAlertLight.intensity=0;
+    } else if(withSiren) {
+      playIntrusionSiren();
+      i.hud?.warn?.("⚠ 最高警报：有人入侵 · 探照大灯已锁定场地！",4.4);
+    }
+  }
+  // 暴露给 ?bossmap=1 预览面板一键演示
+  window.__toggleBossAlertDemo=()=>{
+    demoAlertOverride=!demoAlertOverride;
+    triggerBossAlert(demoAlertOverride,demoAlertOverride);
+    return demoAlertOverride;
+  };
+  i.events.on("campaign:boss",()=>{triggerBossAlert(true,true);});
+  i.events.on("game:state",({state})=>{
+    if((state==="intro"||state==="title")&&!demoAlertOverride)triggerBossAlert(false,false);
+  });
+
+  // 绘制赛博大屏：状态A = 机器人守卫巡检动画；状态B = 红色感叹号有人入侵警报；状态C = 警报解除
+  let bsClock=0,bsTime=0;
+  function drawBossCyberScreen(t, alertOn, defeated) {
+    const W=bsw,H=bsh;
+    if(defeated) {
+      bsCtx.fillStyle="#06161e";bsCtx.fillRect(0,0,W,H);
+      bsCtx.strokeStyle="rgba(83,229,240,0.22)";bsCtx.lineWidth=2;
+      bsCtx.strokeRect(10,10,W-20,H-20);
+      bsCtx.fillStyle="#53e5f0";bsCtx.font=`800 ${Math.round(H*.17)}px 'Microsoft YaHei',sans-serif`;
+      bsCtx.textAlign="center";bsCtx.fillText("✓ 守卫离线 · 封锁解除",W*.5,H*.48);
+      bsCtx.fillStyle="#a8eef5";bsCtx.font=`600 ${Math.round(H*.085)}px monospace`;
+      bsCtx.fillText("ZW-07 NEUTRALIZED // EXTRACTION OPEN",W*.5,H*.68);
+      bsCtx.textAlign="left";
+    } else if(alertOn) {
+      // === 入侵最高警报态：红黑爆闪斜纹 + 巨型感叹号三角警告图标 + 有人入侵大字 ===
+      const flash=.5+.5*Math.sin(t*11);
+      bsCtx.fillStyle=flash>.55?"#26070c":"#140508";
+      bsCtx.fillRect(0,0,W,H);
+
+      // 上下滚动警示斜纹带
+      const bandH=Math.round(H*.12),stripeW=26,scroll=(t*90)%stripeW;
+      bsCtx.fillStyle="#ff4655";
+      bsCtx.fillRect(0,0,W,bandH);bsCtx.fillRect(0,H-bandH,W,bandH);
+      bsCtx.fillStyle="#120609";
+      for(let sx=-stripeW*2;sx<W+stripeW*2;sx+=stripeW) {
+        bsCtx.beginPath();
+        bsCtx.moveTo(sx+scroll,0);bsCtx.lineTo(sx+scroll+13,0);
+        bsCtx.lineTo(sx+scroll+4,bandH);bsCtx.lineTo(sx+scroll-9,bandH);bsCtx.fill();
+        bsCtx.beginPath();
+        bsCtx.moveTo(sx-scroll,H-bandH);bsCtx.lineTo(sx-scroll+13,H-bandH);
+        bsCtx.lineTo(sx-scroll+4,H);bsCtx.lineTo(sx-scroll-9,H);bsCtx.fill();
+      }
+
+      // 左侧：巨型脉冲警告三角形 + 超大感叹号「!」
+      const cx=W*.24,cy=H*.51,scale=1+.08*Math.sin(t*9.5);
+      const R=H*.31*scale;
+      bsCtx.save();bsCtx.translate(cx,cy);
+      // 扩散锁定红环
+      for(let r=0;r<2;r++) {
+        const rad=H*(.26+(((t*1.4+r*.5)%1)*.18));
+        bsCtx.strokeStyle=`rgba(255,70,85,${(1-((t*1.4+r*.5)%1))*.55})`;
+        bsCtx.lineWidth=2;bsCtx.beginPath();bsCtx.arc(0,0,rad,0,Math.PI*2);bsCtx.stroke();
+      }
+      // 警告三角外框
+      bsCtx.beginPath();
+      bsCtx.moveTo(0,-R);bsCtx.lineTo(R*.95,R*.82);bsCtx.lineTo(-R*.95,R*.82);bsCtx.closePath();
+      bsCtx.fillStyle="rgba(255,70,85,0.22)";bsCtx.fill();
+      bsCtx.lineWidth=Math.max(4,H*.028);bsCtx.strokeStyle="#ff4655";bsCtx.stroke();
+      // 发光大感叹号 !
+      bsCtx.fillStyle="#ffffff";
+      const barW=Math.max(7,R*.19);
+      bsCtx.fillRect(-barW/2,-R*.42,barW,R*.72);
+      bsCtx.beginPath();bsCtx.arc(0,R*.53,barW*.62,0,Math.PI*2);bsCtx.fill();
+      bsCtx.restore();
+
+      // 右侧：有人入侵！大字告警 + 闸卫实时血量联动
+      const rx=W*.45;
+      bsCtx.fillStyle="#ff4655";bsCtx.font=`700 ${Math.round(H*.08)}px monospace`;
+      bsCtx.fillText("INTRUDER ALERT // CODE RED",rx,H*.31);
+      bsCtx.fillStyle="#ffffff";bsCtx.font=`900 ${Math.round(H*.19)}px 'Microsoft YaHei',sans-serif`;
+      bsCtx.fillText("警告：有人入侵！",rx,H*.53);
+      bsCtx.fillStyle="#ff9aa2";bsCtx.font=`700 ${Math.round(H*.082)}px 'Microsoft YaHei',sans-serif`;
+      bsCtx.fillText("探照灯已锁定场地 · 闸卫出击",rx,H*.67);
+
+      const bossState=i.level?.cityGameplay?.boss?.state;
+      const hpPct=bossState&&bossState.maxHp?Math.max(0,bossState.hp/bossState.maxHp):1;
+      bsCtx.fillStyle="rgba(255,255,255,0.16)";bsCtx.fillRect(rx,H*.74,W*.48,Math.round(H*.065));
+      bsCtx.fillStyle="#ff4655";bsCtx.fillRect(rx,H*.74,W*.48*hpPct,Math.round(H*.065));
+    } else {
+      // === 待机巡检态：显示「ZW-07 机器人守卫」全身动态机甲扫描动画 ===
+      const g=bsCtx.createLinearGradient(0,0,W,H);
+      g.addColorStop(0,"#06131c");g.addColorStop(.6,"#0b1f2c");g.addColorStop(1,"#07121a");
+      bsCtx.fillStyle=g;bsCtx.fillRect(0,0,W,H);
+
+      // 科技坐标背景网
+      bsCtx.strokeStyle="rgba(83,229,240,0.11)";bsCtx.lineWidth=1;
+      for(let gx=0;gx<W;gx+=Math.round(W/16)){bsCtx.beginPath();bsCtx.moveTo(gx,0);bsCtx.lineTo(gx,H);bsCtx.stroke();}
+      for(let gy=0;gy<H;gy+=Math.round(H/8)){bsCtx.beginPath();bsCtx.moveTo(0,gy);bsCtx.lineTo(W,gy);bsCtx.stroke();}
+
+      // 顶部状态栏
+      bsCtx.fillStyle="rgba(83,229,240,0.16)";bsCtx.fillRect(0,0,W,Math.round(H*.12));
+      bsCtx.fillStyle="#53e5f0";bsCtx.font=`700 ${Math.round(H*.065)}px monospace`;
+      bsCtx.fillText("FOUNDRY SECURITY // GUARDIAN MECH ZW-07",14,Math.round(H*.085));
+
+      // 左侧动态机器人守卫（关节呼吸起伏 + 独眼激光横向扫视 + 肩炮微摆 + 脚下雷达环）
+      const mx=W*.25,my=H*.56,bob=Math.sin(t*2.6)*H*.022,sway=Math.sin(t*1.3)*W*.012;
+      const u=H*.01;
+      // 脚下透视扫描环
+      bsCtx.strokeStyle="rgba(83,229,240,0.45)";bsCtx.lineWidth=1.6;
+      bsCtx.beginPath();bsCtx.ellipse(mx,H*.89,u*22,u*5.5,0,0,Math.PI*2);bsCtx.stroke();
+      bsCtx.strokeStyle="rgba(83,229,240,0.25)";
+      bsCtx.beginPath();bsCtx.ellipse(mx,H*.89,u*(12+8*((t*.9)%1)),u*(3+2*((t*.9)%1)),0,0,Math.PI*2);bsCtx.stroke();
+
+      bsCtx.save();bsCtx.translate(mx+sway,my+bob);
+      // 双腿机械装甲与液压杆
+      for(const s of [-1,1]) {
+        const legStep=Math.sin(t*2.6+(s>0?0:Math.PI))*u*1.8;
+        bsCtx.fillStyle="#1c3544";bsCtx.strokeStyle="#53e5f0";bsCtx.lineWidth=1.6;
+        bsCtx.fillRect(s*u*8-u*3.6,u*8+legStep,u*7.2,u*19);
+        bsCtx.strokeRect(s*u*8-u*3.6,u*8+legStep,u*7.2,u*19);
+        bsCtx.fillStyle="#2a4b5e";
+        bsCtx.fillRect(s*u*8.5-u*4.6,u*25+legStep,u*9.2,u*4.2);
+      }
+      // 宽厚重装躯干与肩甲
+      bsCtx.fillStyle="#18303e";bsCtx.strokeStyle="#53e5f0";bsCtx.lineWidth=2;
+      bsCtx.fillRect(-u*14,-u*16,u*28,u*24);bsCtx.strokeRect(-u*14,-u*16,u*28,u*24);
+      for(const s of [-1,1]) {
+        bsCtx.fillStyle="#234456";
+        bsCtx.fillRect(s*u*17-u*5,-u*18,u*10,u*11);bsCtx.strokeRect(s*u*17-u*5,-u*18,u*10,u*11);
+        // 机械手臂与重型机炮/液压钳
+        const armSwing=Math.cos(t*2.6+s)*u*2.2;
+        bsCtx.fillRect(s*u*19-u*3.5,-u*6+armSwing,u*7,u*18);
+        bsCtx.strokeRect(s*u*19-u*3.5,-u*6+armSwing,u*7,u*18);
+      }
+      // 右肩重炮管
+      bsCtx.save();bsCtx.translate(u*14,-u*20);bsCtx.rotate(-.18+.12*Math.sin(t*1.7));
+      bsCtx.fillStyle="#2b4f63";bsCtx.fillRect(-u*2.5,-u*12,u*5,u*13);
+      bsCtx.strokeStyle="#7ceeff";bsCtx.strokeRect(-u*2.5,-u*12,u*5,u*13);
+      bsCtx.restore();
+      // 头部装甲与往复扫描独眼激光
+      bsCtx.fillStyle="#203c4c";bsCtx.fillRect(-u*7.5,-u*26,u*15,u*9);
+      bsCtx.strokeRect(-u*7.5,-u*26,u*15,u*9);
+      bsCtx.fillStyle="#09131a";bsCtx.fillRect(-u*5.8,-u*23,u*11.6,u*3.2);
+      const eyeX=Math.sin(t*3.1)*u*4.0;
+      bsCtx.fillStyle="#ff4655";bsCtx.fillRect(eyeX-u*1.8,-u*22.6,u*3.6,u*2.4);
+      // 胸口反应堆能量核心
+      const corePulse=u*(4.2+.8*Math.sin(t*5));
+      bsCtx.fillStyle="rgba(83,229,240,0.28)";
+      bsCtx.beginPath();bsCtx.arc(0,-u*4,corePulse*1.45,0,Math.PI*2);bsCtx.fill();
+      bsCtx.fillStyle="#9af6fc";
+      bsCtx.beginPath();bsCtx.arc(0,-u*4,corePulse*.75,0,Math.PI*2);bsCtx.fill();
+      bsCtx.restore();
+
+      // 上下往复全息扫描线
+      const scanY=H*(.16+.72*(.5+.5*Math.sin(t*1.8)));
+      bsCtx.fillStyle="rgba(83,229,240,0.45)";bsCtx.fillRect(W*.06,scanY,W*.38,2);
+
+      // 右侧机器人守卫遥测信息面板
+      const rx=W*.47;
+      bsCtx.fillStyle="#ece8e1";bsCtx.font=`800 ${Math.round(H*.135)}px 'Microsoft YaHei',sans-serif`;
+      bsCtx.fillText("主控守卫 · 闸卫",rx,H*.33);
+      bsCtx.fillStyle="#53e5f0";bsCtx.font=`700 ${Math.round(H*.072)}px monospace`;
+      bsCtx.fillText("STATUS: PERIMETER STANDBY",rx,H*.45);
+
+      // 动态自检能量条与正弦监测波
+      const metrics=[["ARMOR INTEGRITY",0.98],["REACTOR OUTPUT",0.82+.08*Math.sin(t*3)],["SENSOR ARRAY",0.94]];
+      metrics.forEach(([name,val],idx)=>{
+        const my2=H*(.55+idx*.12);
+        bsCtx.fillStyle="rgba(236,232,225,0.72)";bsCtx.font=`600 ${Math.round(H*.052)}px monospace`;
+        bsCtx.fillText(name,rx,my2);
+        bsCtx.fillStyle="rgba(83,229,240,0.16)";bsCtx.fillRect(rx+W*.23,my2-H*.042,W*.23,H*.045);
+        bsCtx.fillStyle="#53e5f0";bsCtx.fillRect(rx+W*.23,my2-H*.042,W*.23*val,H*.045);
+      });
+      bsCtx.fillStyle="rgba(165,247,253,0.85)";bsCtx.font=`600 ${Math.round(H*.062)}px 'Microsoft YaHei',sans-serif`;
+      bsCtx.fillText("● 冷却回路锁定中 · 严禁未授权人员闯入",rx,H*.91);
+    }
+
+    // LED 灯珠扫描线肌理
+    bsCtx.fillStyle="rgba(0,0,0,0.22)";
+    for(let y=0;y<H;y+=3)bsCtx.fillRect(0,y,W,1);
+    bsTex.needsUpdate=true;
+  }
+  drawBossCyberScreen(0,false,false);
+
+  // 每帧更新赛博大屏与四周探照大灯追踪扫掠
+  city.updaters.push(dt=>{
+    bsTime+=dt;bsClock+=dt;coneUniformTime.value=bsTime;
+    const bossObj=i.level?.cityGameplay?.boss;
+    const defeated=!!(bossObj&&bossObj.bossDefeated);
+    const liveBoss=!!(bossObj&&bossObj.active&&!defeated);
+    if(liveBoss&&!bossAlertActive)triggerBossAlert(true,false);
+    if(defeated&&bossAlertActive&&!demoAlertOverride)triggerBossAlert(false,false);
+
+    const alertNow=(bossAlertActive||demoAlertOverride)&&!defeated;
+    if(alertNow) {
+      const bPos=bossObj?.bossPos||new T.Vector3(112,0,0);
+      const pPos=i.player?.pos||new T.Vector3(98,0,0);
+      const strobeOn=((bsTime*7)|0)%2===0;
+      searchlights.forEach((sl,idx)=>{
+        // 2 盏探照大灯聚焦追踪机甲与场地中心，另 2 盏在决战坪与入侵玩家间动态扫掠！
+        if(idx%2===0) {
+          sl.target.set(
+            bPos.x+Math.sin(bsTime*1.3+sl.sp.phase)*5.5,
+            .6,
+            bPos.z+Math.cos(bsTime*1.1+sl.sp.phase)*5.5
+          );
+        } else {
+          const mix=.35+.25*Math.sin(bsTime*.9+idx);
+          const tx=112*(1-mix)+Math.max(82,Math.min(132,pPos.x))*mix+Math.cos(bsTime*1.6+sl.sp.phase)*4.5;
+          const tz=0*(1-mix)+Math.max(-14,Math.min(14,pPos.z))*mix+Math.sin(bsTime*1.4+sl.sp.phase)*4.5;
+          sl.target.set(tx,.3,tz);
+        }
+        sl.gimbal.lookAt(sl.target);
+        sl.pool.position.set(sl.target.x,.024,sl.target.z);
+        sl.strobe.material=(idx%2===0?strobeOn:!strobeOn)?strobeOnMat:strobeOffMat;
+      });
+      arenaSpotLight.position.set(bPos.x,12,bPos.z);
+      arenaSpotLight.intensity=88+12*Math.sin(bsTime*5);
+      arenaAlertLight.intensity=((bsTime*5.5)%1<.5)?42:10;
+    }
+
+    const camX=i.camera?.position?.x??0;
+    const step=camX>42?(isMob?1/15:1/20):1/6;
+    if(bsClock>=step){bsClock=0;drawBossCyberScreen(bsTime,alertNow,defeated);}
+  });
+
+  const lights=[{p:[76,5,-17.5],color:0x5bcbd8,intensity:28,distance:15},{p:[78,5.8,25],color:0xffc78c,intensity:28,distance:15},{p:[94,4.2,-14.5],color:0x51bfc8,intensity:38,distance:13},{p:[103.5,6.8,16.5],color:0x66dce8,intensity:26,distance:14}];
   for(const entry of lights) {
     const light=new T.PointLight(entry.color,entry.intensity,entry.distance,2);
     light.position.set(...entry.p);root.add(light);
   }
-  samplePoints.push([62,0,0],[76,0,-13],[76,0,-15],[78,0,-21],[88,0,20],[78,0,22],[78,0,28],[104,0,-18],[112,0,0],[132,0,0]);
+  samplePoints.push([62,0,0],[76,0,-13],[76,0,-15],[78,0,-21],[88,0,20],[78,0,22],[78,0,28],[104,0,-18],[103.5,4.2,16.5],[112,0,0],[132,0,0]);
   return {
     entry:new T.Vector3(62,0,0),
     valvePositions:[new T.Vector3(76,0,-13),new T.Vector3(88,0,20),new T.Vector3(104,0,-18)],
@@ -9969,7 +10460,7 @@ function buildEastFoundry(i, city, root) {
     coverPoints,
     samplePoints:samplePoints.map(p=>new T.Vector3(...p)),
     spawnPoints:[
-      ...[[64,0],[74,-7.5],[80,8],[88,-10],[93,17],[99,-4],[102,5],[115,-7],[119,7],[126,0],[80,26],[74,-15]].map(([x,z])=>({pos:new T.Vector3(x,0,z),type:"ground"})),
+      ...[[64,0],[74,-7.5],[80,8],[88,-10],[90.5,13.2],[99,-4],[102,5],[115,-7],[119,7],[126,0],[80,26],[74,-15]].map(([x,z])=>({pos:new T.Vector3(x,0,z),type:"ground"})),
       ...[[78,11,0],[103,12,15],[122,10,-12]].map(([x,y,z])=>({pos:new T.Vector3(x,y,z),type:"air"}))
     ]
   };
@@ -10074,6 +10565,9 @@ function createCampaign(i, city, root, regions, arena) {
   supply("health",supplyPosition(northEntry,-3,4),2);
   supply("ammo",supplyPosition(eastEntry,3,-3),3);
   supply("health",supplyPosition(eastEntry,3,3),3);
+  // 二楼天台战术高地专属弹药与医疗补给点（鼓励登上 Y=4.2m 楼顶平台作战）
+  supply("ammo",new T.Vector3(102.4,4.2,19.8),3);
+  supply("health",new T.Vector3(104.2,4.2,19.8),3);
   function resetTasks() {
     phase=stage===1?"relays":stage===2?"data":"valves";
     upload=0;enteredRegion=false;waveClock=3;waves=0;statusClock=0;
@@ -10196,8 +10690,13 @@ function createCampaign(i, city, root, regions, arena) {
     get progress(){return {stage,checkpoint,phase,upload,dataCollected:dataModules.filter(item=>item.collected).length,valvesRemaining:valves.filter(item=>item.alive).length,waves,northOpen:northGate.open,eastOpen:eastGate.open}},
     canExtract(){return stage===3&&phase==="extraction"&&arena.boss.state.defeated},
     prepareRun(isRetry) {
-      if(!isRetry)checkpoint=1;
+      if(!isRetry)checkpoint=i.params?.stage3?3:(i.params?.stage2?2:1);
       stage=checkpoint;runSerial++;resetTasks();
+      if(stage>=2){setGate(northGate,true,true);setGate(eastGate,stage>=3,true);}
+      if(stage===3&&i.params?.bossnow){
+        for(const v of valves){v.alive=false;v.group.visible=false;if(v.collider){i.physics.removeBox(v.collider);v.collider=null;}}
+        phase="boss";setTimeout(()=>{i.events.emit("campaign:boss",{});syncHud(true);},120);
+      }
       return {resumed:stage>1,spawn:(stage===2?northEntry:stage===3?eastEntry:new T.Vector3(-50,0,0)).clone()};
     },
     update(dt) {
@@ -10211,7 +10710,7 @@ function createCampaign(i, city, root, regions, arena) {
         }
       }
       for(const item of supplies){
-        if(item.used||stage!==item.area||Math.hypot(i.player.pos.x-item.pos.x,i.player.pos.z-item.pos.z)>1.45)continue;
+        if(item.used||stage!==item.area||Math.hypot(i.player.pos.x-item.pos.x,i.player.pos.z-item.pos.z)>1.45||Math.abs(i.player.pos.y-item.pos.y)>1.8)continue;
         if(item.kind==="health"&&i.player.health>=i.player.maxHealth)continue;
         if(item.kind==="health")i.player.heal(45);else i.weapon.addAmmo?.(75);
         item.used=true;item.group.visible=false;i.hud?.message?.(item.kind==="health"?"医疗补给 +45":"弹药补给 +75",2.2);
@@ -12703,26 +13202,80 @@ if(checkpoint?.resumed){
 }
 q();ie()}function O(P,V){try{let Y=P&&P.object&&P.object.userData;Y&&typeof Y.setState=="function"&&Y.setState(V)}catch(Y){console.error("[game] relay setState threw",Y)}}function q(){if(!o.setMarkers)return;if(s.campaign?.stage>1){o.setMarkers(s.campaign.markers);return;}let P=c.relays.filter(V=>!V.cut).map(V=>({id:V.id,short:V.short,label:V.o.label||"中继 "+V.short,pos:V.o.pos,kind:"relay"}));c.allCut&&s.extraction&&!(i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1)&&P.push({id:"extract",short:"撤离",label:"撤离区",pos:s.extraction.pos,kind:"extract"}),c.allCut&&i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1&&P.push({id:"boss",short:"闸卫",label:"主控机甲 · 闸卫",pos:i.level.cityGameplay.bossPos||s.extraction.pos,kind:"boss"}),o.setMarkers(P)}function U({skipIntro:P=!1,quick:V=!1,keepRetries:Y=!1}={}){if(Y||(c.retries=0),l.show("none"),l.locationCard(!1),a(i.audio,"setPaused",!1),H(),a(i.weapon,"setVisible",!0),g=!1,P){e.fade=0,T();return}h=V?Yi.retryIntroSeconds:Yi.introSeconds,f=V,p=V,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),o.show(!1),e.fade=1,a(i.audio,"setIntensity",.15),M("intro")}function T(){n.enabled=!0,o.show(!0),r.setGameplay&&r.setGameplay(!0),o.setObjective(D()),M("playing"),C(!0)}function D(){if(s.campaign?.stage>1)return s.campaign.objectiveText;if(c.allCut)return i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1?"击败主控机甲 · 闸卫":"前往东侧撤离区";let P=c.relays.length-c.cut;return c.cut===0?"切断三处上行中继":P===1?"切断最后一处中继":`切断剩余 ${P} 处中继`}function C(P){let V=r.describeMode?r.describeMode():"";l.setLookMode(V),!(!P&&V===x)&&(x=V,_.state==="playing"&&(r.mode==="drag"||r.mode==="lock"&&!r.locked&&!i.params.shot&&!i.params.autostart)?o.message(V,r.mode==="drag"?7:4):_.state==="playing"&&r.locked&&o.message("",0))}r.onModeChange&&r.onModeChange(()=>C(!1)),i.events.on("input:lock",P=>{if(P.locked){g=!0,C(!1);return}_.state==="playing"&&g&&G(),g=!1}),document.addEventListener("visibilitychange",()=>{document.hidden&&_.state==="playing"&&G()}),addEventListener("keydown",P=>{_.state!=="title"||l.panelOpen||P.code!=="Enter"&&P.code!=="NumpadEnter"||P.target&&P.target.tagName==="BUTTON"||(a(i.audio,"resume"),r.requestLock(),U({}))});function G(){_.state==="playing"&&(r.setGameplay&&r.setGameplay(!1),r.exitLock(),a(i.audio,"setPaused",!0),l.setLookMode(r.mode==="drag"?r.describeMode():r.touch?"":"继续游戏后将重新捕获鼠标。"),o.show(!1),l.show("paused"),d=.35,M("paused"))}function j(P){_.state==="paused"&&(l.show("none"),a(i.audio,"setPaused",!1),o.show(!0),r.setGameplay&&r.setGameplay(!0),g=!1,r.requestLock(),M("playing"),setTimeout(()=>C(!0),700))}function N(P){let V=P==="gull"?"air":"ground",Y=s&&s.enemySpawns||[],L=Y.filter(Z=>Z.type===V&&(!s.campaign||Z.zone===s.campaign.spawnZone));return L.length?L:Y}function Q(P,{minDist:V=Yi.spawnFar,from:Y=n.pos,preferHidden:L=!0}={}){let Z=N(P),J=null,oe=-1e9;for(let le of Z){let R=Math.hypot(le.pos.x-Y.x,le.pos.z-Y.z),I=i.rng()*1.5;if(I+=R>=V?2+Math.min(1,(R-V)/30)*.5:-(V-R)/4,L){b.copy(le.pos),b.y+=P==="gull"?0:1;let ae=!0;try{ae=i.physics.lineOfSight(b,n.eye)}catch{}ae||(I+=2.5)}let se=c.used.get(le);se!==void 0&&c.time-se<6&&(I-=3),I>oe&&(oe=I,J=le)}let fe=new W;if(J){c.used.set(J,c.time),fe.copy(J.pos);let le=(i.rng()-.5)*2.4,R=(i.rng()-.5)*2.4,I=P==="gull";try{I||(I=i.physics.nav.isWalkable(fe.x+le,fe.z+R))}catch{I=!1}I&&(fe.x+=le,fe.z+=R)}else{let le=i.rng()*Math.PI*2;fe.set(Zn(Y.x+Math.cos(le)*26,-52,52),0,Zn(Y.z+Math.sin(le)*26,-38,38))}return P==="gull"&&fe.y<2.5&&(fe.y=6+i.rng()*3),fe}function K(P,V,Y){let L=null;try{L=i.enemies.spawn(P,V,Y)}catch(Z){console.error("[game] enemies.spawn threw",Z)}return L}function ie(){if(s.campaign?.stage>1)return;let P=s.playerStart&&s.playerStart.pos||n.pos;for(let V of["gull","hound"])for(let Y=0;Y<Yi.patrol[V];Y++)K(V,Q(V,{minDist:32,from:P,preferHidden:!0}),{state:"patrol"})}function F(P){let V=Yi.waves[Math.min(P,Yi.waves.length-1)],Y=[];for(let oe=0;oe<V.gull;oe++)Y.push("gull");for(let oe=0;oe<V.hound;oe++)Y.splice(Math.min(Y.length,1+oe*2),0,"hound");let L=0,Z=0;Y.forEach((oe,fe)=>{let le=Q(oe);L+=le.x-n.pos.x,Z+=le.z-n.pos.z,c.queue.push({type:oe,pos:le,at:c.time+1.6+fe*Yi.spawnStagger})}),c.waveHot=30;let J=(Math.atan2(L,-Z)*180/Math.PI+360)%360;o.warn&&o.warn("发现敌情 · "+jC[Math.round(J/45)%8],3.4)}function X(P){if(s.campaign?.stage>1){c.queue.length=0;c.waveHot=0;return;}let V=ne();for(let Y=0;Y<c.queue.length;Y++){let L=c.queue[Y];if(c.time<L.at)continue;if(V>=Yi.maxAlive){L.at=c.time+1;continue}if(!K(L.type,L.pos,{state:"alert",target:n.pos})&&!i.enemies.stub&&(L.tries=(L.tries||0)+1)<6){L.at=c.time+1.5;continue}c.queue.splice(Y,1),a(i.enemies,"alert",n.pos,60);break}if(c.allCut&&!(i.level.cityGameplay&&i.level.cityGameplay.bossDefeated===!1)){if(c.pursuitT-=P,c.pursuitT<=0&&c.pursuitLeft>0&&!c.queue.length&&V<Yi.pursuitMinAlive){c.pursuitT=Yi.pursuitEvery,c.pursuitLeft--;let Y=i.rng()<.6?"gull":"hound";c.queue.push({type:Y,pos:Q(Y),at:c.time+.5})}c.pursuitT<=0&&(c.pursuitT=4,a(i.enemies,"alert",n.pos,90))}}function ne(){try{return i.enemies.aliveCount?i.enemies.aliveCount():i.enemies.list.filter(P=>P.alive).length}catch{return 0}}function re(P){let V=i.enemies&&i.enemies.list||[];for(let Y=0;Y<V.length;Y++){let L=V[Y];if(L&&L.alive&&L.pos&&Math.hypot(L.pos.x-n.pos.x,L.pos.z-n.pos.z)<P)return!0}return!1}i.events.on("enemy:alert",()=>{c.alertT=10,_.state==="playing"&&!c.contactSaid&&(c.contactSaid=!0,o.radio&&o.radio(_l.contact,3.2))}),i.events.on("player:hit",()=>{c.alertT=Math.max(c.alertT,8)}),i.events.on("player:rescued",()=>{_.state==="playing"&&o.message("已从水中获救",2.5)});function $(){let P=null,V=Yi.interactRange;for(let Y of c.relays){if(Y.cut)continue;let L=Y.o.pos.x-n.pos.x,Z=Y.o.pos.z-n.pos.z,J=Math.hypot(L,Z);J>V||Math.abs((Y.o.pos.y||0)-n.pos.y)>2.5||J>.9&&(L*n.forward.x+Z*n.forward.z)/(J*Math.max(.2,Math.hypot(n.forward.x,n.forward.z)))<Yi.interactFacing||(P=Y,V=J)}return P}function ue(P){if(s.campaign?.stage>1&&!s.campaign.canExtract())return;let V=n.alive?$():null;for(let L of c.relays)L.cut||(L===V&&r.down("interact")?(L.cutting||(L.cutting=!0,O(L.o,"cutting")),L.t+=P/Yi.cutSeconds,i.events.emit("objective:progress",{id:L.id,t:Math.min(1,L.t)}),L.t>=1&&me(L)):L.t>0&&(L.t=Math.max(0,L.t-P*1.6),L.cutting&&(L.cutting=!1,O(L.o,"live"),i.events.emit("objective:progress",{id:L.id,t:0}))));V&&!V.cut?o.setPrompt&&o.setPrompt("切断中继 "+V.short,Fo(V.t)):o.setPrompt&&o.setPrompt(null);let Y=s.extraction;if(Y&&Y.pos){let L=Math.hypot(Y.pos.x-n.pos.x,Y.pos.z-n.pos.z),Z=L<(Y.radius||2.5)&&Math.abs(Y.pos.y-n.pos.y)<3.5;Z&&c.allCut&&n.alive?((!s.campaign||s.campaign.canExtract())&&(!i.level.cityGameplay||i.level.cityGameplay.allowExtraction())&&ee()):Z&&!c.allCut&&c.extractHint<=0&&(c.extractHint=8,o.message("中继尚未断开，撤离区尚未开放",3.5)),c.extractHint=Math.max(0,c.extractHint-P)}}function me(P){P.cut=!0,P.cutting=!1,P.t=1,c.cut++,O(P.o,"cut");let V=c.relays.length;i.events.emit("objective:done",{id:P.id,index:c.cut,total:V}),o.setRelays&&o.setRelays(c.cut,V),o.setPrompt&&o.setPrompt(null),n.addShake(.18),F(c.cut-1),c.cut>=V?(c.allCut=!0,c.pursuitLeft=Yi.pursuitExtra,c.pursuitT=12,i.events.emit("objective:all",{}),!s.campaign&&o.radio&&o.radio(_l.all,4.5)):o.radio&&o.radio(_l.cut[Math.min(c.cut-1,_l.cut.length-1)],3.6),o.setObjective(D()),q()}i.events.on("player:dead",()=>{_.state!=="playing"&&_.state!=="paused"||(r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),o.clearRadio&&o.clearRadio(),l.setDead({time:c.time,relays:c.cut,total:c.relays.length}),M("dead"))});function ee(){n.invulnerable=!0,n.enabled=!1,r.setGameplay&&r.setGameplay(!1),r.exitLock(),o.setPrompt&&o.setPrompt(null),o.show(!1),i.events.emit("extraction:reached",{}),o.clearRadio&&o.clearRadio(),o.radio&&o.radio(_l.done,2.2);let P=i.combat&&i.combat.stats||{shots:0,hits:0,kills:0},V=P.shots>0?Zn(P.hits/P.shots,0,1):null,Y=(c.time<270?2:c.time<400?1:0)+(V>=.5?2:V>=.3?1:0)+(c.retries===0?1:0),L=["险象环生","火力全开","稳扎稳打","干净利落","精准果断","完美突击"][Y];l.setDebrief({time:c.time,accuracy:V,kills:P.kills||0,retries:c.retries,rating:L}),M("complete")}function B(P){switch(u+=P,_.state){case"title":return z(P),!1;case"intro":return e.fade=1-sl(.25,Math.min(h,2.6),u),!f&&u>.5&&(f=!0,l.locationCard(!0)),!p&&u>1.3&&(p=!0,o.radio&&o.radio(s.campaign?.introText||_l.intro,4.2)),u>h-.6&&!o.root?.classList.contains("on")&&(o.show(!0),o.setObjective(D())),u>=h&&(l.locationCard(!1),e.fade=0,T()),!0;case"playing":{if(c.time+=P,e.fade=kn(e.fade||0,0,6,P),d>0&&(d-=P),r.pressed("pause"))return G(),!1;if(ue(P),_.state!=="playing")return!0;X(P),c.alertT=Math.max(0,c.alertT-P),c.waveHot=Math.max(0,c.waveHot-P);let V=ne();c.waveHot>0&&V===0&&!c.queue.length&&c.waveHot<24&&(c.waveHot=0);let Y=c.allCut||c.queue.length||c.waveHot>0&&V>0?1:c.alertT>0||V>0&&re(26)?.6:.15;return Y!==c.intensity&&(c.intensity=Y,a(i.audio,"setIntensity",Y)),r.mode==="lock"&&!r.locked&&!r.touch&&!i.params.shot&&!i.params.autostart?(y-=P,y<=0&&(y=2,o.message(r.describeMode(),2.6))):y=.8,!c.lowSaid&&n.alive&&n.health<30&&(c.lowSaid=!0,o.radio&&o.radio(_l.low,3)),!0}case"paused":return d>0?d-=P:r.pressed("pause")&&(l.closePanel()||j(!1)),!1;case"dead":return e.saturation=kn(e.saturation??1,.12,2.2,P),e.fade=kn(e.fade||0,.55,1.4,P),u>1.5&&l.screen!=="dead"&&(l.show("dead"),a(i.audio,"setIntensity",.15)),!0;case"complete":return e.fade=kn(e.fade||0,.72,.9,P),e.saturation=kn(e.saturation??1,t*.7,1,P),u>3.3&&l.screen!=="complete"&&(l.show("complete"),a(i.audio,"setIntensity",.15)),!0}return!1}return w(),n.enabled=!1,o.show(!1),a(i.weapon,"setVisible",!1),r.setGameplay&&r.setGameplay(!1),a(i.audio,"setIntensity",.15),i.params.shot||i.params.autostart||l.show("title"),_}var gM={mats:qg,level:cv,backdrop:mv,ground:vv,fx:Sv,weapon:Xv,enemies:ex,props:$g,render:Vg};window.__frames=0;window.__ready=!1;window.__fatal=null;window.__errors=[];var vM=document.getElementById("boot"),xM=document.getElementById("boot-msg"),yM=document.getElementById("boot-fill");function bM(i){window.__fatal=String(i),console.error("[fatal] "+i);let e=document.getElementById("fatal");e||(e=document.createElement("div"),e.id="fatal",document.getElementById("app").appendChild(e)),e.textContent="零点突袭启动失败："+i}window.addEventListener("error",i=>{window.__errors.push(String(i.message))});{let i=console.error.bind(console);console.error=(...e)=>{try{window.__errors.push(e.map(t=>t&&t.stack||String(t)).join(" ").slice(0,400))}catch{}i(...e)}}var KC=()=>new Promise(i=>setTimeout(i,0));async function Nr(i,e){xM&&(xM.textContent=i),yM&&(yM.style.width=Math.round(e*100)+"%"),await KC()}
 function setupMechPreview(g) {
-  if(!g.params.mechview)return;
+  if(!g.params.mechview&&!g.params.bossmap)return;
+  g.params.mechview="1";
   const T=g.THREE;
   g.input.setGameplay?.(false);g.player.enabled=false;g.player.invulnerable=true;
   g.weapon.setVisible?.(false);g.hud.show?.(false);g.enemies.clear?.();
+  if(g.level?.campaign?.valves){for(const v of g.level.campaign.valves)v.group.visible=true;}
   document.body.classList.add('mech-preview');
-  const panel=document.createElement('div');panel.className='mech-view-panel';
-  panel.innerHTML='<small>ZERO BREACH // ZW-07</small><b>闸卫 · 实机预览</b><span>游戏内模型与场景实时渲染</span><div><button data-angle="front">正面</button><button data-angle="quarter">侧前方</button><button data-angle="back">背面</button><button data-angle="play">进入游戏</button></div>';
-  document.getElementById('app').appendChild(panel);
-  let angle='quarter';
-  function position() {
-    const p=angle==='front'?[87,6.8,0]:angle==='back'?[136,8,14]:[89,7.8,16];
-    g.camera.position.set(...p);g.camera.lookAt(112,6.2,0);g.camera.fov=43;g.camera.updateProjectionMatrix();
-    window.__setShot({cam:[...p,112,6.2,0].join(','),fov:43});
+  const presets={
+    overview:{p:[64,34,30],t:[108,5,2],fov:52,label:'全景鸟瞰'},
+    rooftop:{p:[91,9.5,9.5],t:[104,5.0,17.5],fov:50,label:'二楼天台与掩体'},
+    screen:{p:[104,9.2,4],t:[134.5,10.5,0],fov:48,label:'赛博守卫大屏'},
+    reactor:{p:[78,12.5,2],t:[101,5.2,-19],fov:48,label:'能源熔炉·冷却塔'},
+    dispatch:{p:[65,10.8,11],t:[84,4.2,25],fov:48,label:'调度室·高空管桥'},
+    quarter:{p:[89,7.8,16],t:[112,6.2,0],fov:43,label:'闸卫·侧前'},
+    front:{p:[87,6.8,0],t:[112,6.2,0],fov:43,label:'闸卫·正面'}
+  };
+  let angle=g.params.bossmap?'overview':'quarter';
+  const target=new T.Vector3(),offset=new T.Vector3();
+  let yaw=0,pitch=.25,dist=30,fov=48,dragging=false,lx=0,ly=0;
+  function applyCam() {
+    const cp=Math.cos(pitch);
+    const cx=target.x+Math.sin(yaw)*cp*dist;
+    const cy=Math.max(1.4,target.y+Math.sin(pitch)*dist);
+    const cz=target.z+Math.cos(yaw)*cp*dist;
+    g.camera.position.set(cx,cy,cz);g.camera.lookAt(target);g.camera.fov=fov;g.camera.updateProjectionMatrix();
+    window.__setShot({cam:[cx,cy,cz,target.x,target.y,target.z].join(','),fov});
   }
+  function selectPreset(key) {
+    const pr=presets[key]||presets.overview;angle=key;
+    target.set(...pr.t);offset.set(pr.p[0]-pr.t[0],pr.p[1]-pr.t[1],pr.p[2]-pr.t[2]);
+    dist=Math.max(4,offset.length());
+    pitch=Math.asin(Math.max(-.85,Math.min(.85,offset.y/dist)));
+    yaw=Math.atan2(offset.x,offset.z);
+    fov=pr.fov;applyCam();
+    panel.querySelectorAll('button[data-angle]').forEach(b=>b.classList.toggle('selected',b.dataset.angle===angle));
+  }
+  const panel=document.createElement('div');panel.className='mech-view-panel';
+  panel.innerHTML='<small>ZERO BREACH // ACT 03 · 东部能源熔炉</small><b>Boss 场景地图 · 实机漫游观察器</b><span>鼠标左键拖拽可 360° 环绕旋转 · 滚轮缩放远近</span><div style="flex-wrap:wrap;max-width:560px">'+
+    Object.entries(presets).map(([k,v])=>`<button data-angle="${k}">${v.label}</button>`).join('')+
+    '<button data-act="toggle-alert" style="border-color:#ffae42;color:#ffd280">演示：触发警报+开探照灯</button>'+
+    '<button data-act="bossfight" style="border-color:#ff4655;color:#ff8e98">空降实战打Boss</button>'+
+    '<button data-act="stage3" style="border-color:#53e5f0;color:#9af6fc">从第三关入口玩</button>'+
+    '<button data-act="play">回主菜单</button></div>';
+  document.getElementById('app').appendChild(panel);
   panel.addEventListener('click',event=>{
-    const key=event.target.dataset.angle;if(!key)return;
-    if(key==='play'){const url=new URL(location.href);url.searchParams.delete('mechview');url.searchParams.delete('autostart');location.href=url.href;return;}
-    angle=key;position();panel.querySelectorAll('button').forEach(b=>b.classList.toggle('selected',b.dataset.angle===angle));
+    const btn=event.target.closest('button');if(!btn)return;
+    if(btn.dataset.angle){selectPreset(btn.dataset.angle);return;}
+    if(btn.dataset.act==='toggle-alert'){
+      const on=window.__toggleBossAlertDemo?.();
+      btn.textContent=on?'演示中：点击关闭入侵警报':'演示：触发警报+开探照灯';
+      btn.classList.toggle('selected',!!on);
+      return;
+    }
+    const url=new URL(location.href);
+    url.search='';
+    if(btn.dataset.act==='bossfight'){url.searchParams.set('stage3','1');url.searchParams.set('bossnow','1');url.searchParams.set('autostart','1');}
+    else if(btn.dataset.act==='stage3'){url.searchParams.set('stage3','1');url.searchParams.set('autostart','1');}
+    location.href=url.href;
   });
-  position();panel.querySelector('[data-angle="quarter"]').classList.add('selected');
+  const view=document.getElementById('view');
+  view?.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragging=true;lx=e.clientX;ly=e.clientY;});
+  addEventListener('pointermove',e=>{
+    if(!dragging)return;
+    yaw-=(e.clientX-lx)*.0055;
+    pitch=Math.max(.04,Math.min(1.22,pitch+(e.clientY-ly)*.0045));
+    lx=e.clientX;ly=e.clientY;applyCam();
+  });
+  addEventListener('pointerup',()=>{dragging=false;});
+  view?.addEventListener('wheel',e=>{
+    e.preventDefault();
+    dist=Math.max(7,Math.min(95,dist*(1+Math.sign(e.deltaY)*.1)));
+    applyCam();
+  },{passive:false});
+  selectPreset(angle);
 }
 async function QC(){let i=Object.fromEntries(new URLSearchParams(location.search)),e=!!i.bench||location.hash==="#bench";e&&(i.noaudio="1",i.autostart="1");let t={THREE:lt,params:i,events:Dy(),rng:il(+(i.seed||4207)),time:{t:0,dt:0,frame:0,real:0},quality:zy(i.q||(i.shot?"test":""))};window.__G=t;let n=i.show&&gM[i.show]?i.show:null;t.showcase=n;let s=null;function o(h){if(h.cam){let f=String(h.cam).split(",").map(Number);s={pos:new W(f[0],f[1],f[2]),look:new W(f[3]??0,f[4]??1,f[5]??0)}}h.cam===""&&(s=null),h.fov&&(t.camera.fov=+h.fov,t.camera.updateProjectionMatrix()),h.exposure&&(t.render.exposure=+h.exposure)}window.__setShot=o;async function r(h,f,p,d=!1){let v=performance.now();try{t[h]=await p()}catch(x){if(console.error(`[boot] module "${h}" failed: ${x&&x.stack||x}`),d||!dr[h])throw x;t[h]=dr[h]()}let g=performance.now()-v;g>150&&console.log(`[boot] ${h} ${g.toFixed(0)}ms`)}if(await Nr("正在启动渲染器",.04),await r("render","render",()=>Hg(t),!0),t.renderer=t.render.renderer,t.scene=t.render.scene,t.camera=t.render.camera,t.viewCamera=t.render.viewCamera,await Nr("正在生成涂装、锈迹与雨水",.12),await r("mats","materials",()=>Gg(t)),t.physics=d3(t),t.props=Yg(t),t.input=n?tP():v_(t),n){let h=Qi(new rn(80,80).rotateX(-Math.PI/2),t.mats.get("concrete"),{cast:!1});if(t.scene.add(h),t.level={stub:!0,playerStart:{pos:new W(0,0,4),yaw:0},objectives:[],enemySpawns:[],zones:[],interiorBoxes:[],cinematicPath:[],extraction:{pos:new W,radius:2},groundSurfaceAt:()=>"concrete",update(){}},t.backdrop=dr.backdrop(),t.ground=dr.ground(),t.physics.build(),n==="fx")await r("fx","fx",()=>Cf(t));else try{t.fx=await Cf(t)}catch{t.fx=dr.fx()}t.audio=dr.audio(),t.hud=dr.hud(),t.player=nP(t),t.combat=zv(t),t.weapon=dr.weapon(),t.enemies=dr.enemies(),t.game={state:"showcase",update:()=>!1,start(){}};let f=null;try{f=await gM[n].showcase(t)}catch(p){bM(`showcase "${n}" threw: ${p&&p.stack||p}`)}t.showcaseInfo=f||{},f&&f.cam&&o({cam:[...f.cam,...f.target||[0,1,0]].join(",")})}else{if(await Nr("正在构建霓虹街区",.34),await r("level","level",()=>C1(t),!0),await Nr("正在点亮商铺与街灯",.5),t.backdrop=dr.backdrop(),await Nr("正在生成湿路面与反射",.58),await r("ground","ground",()=>O1(t)),t.ground.stub){let h=Qi(new rn(400,400).rotateX(-Math.PI/2),t.mats.get("asphalt"),{cast:!1});t.scene.add(h)}t.physics.build(),await Nr("正在加载弹道与烟雾",.66),await r("fx","fx",()=>Cf(t)),await r("audio","audio",()=>i.noaudio?dr.audio():c_(t)),t.player=x_(t),t.combat=zv(t),await Nr("正在校准零点制式武器",.74),await r("weapon","weapon",()=>dm(t)),await Nr("正在启动港区主控",.82),await r("enemies","enemies",()=>Em(t)),await r("hud","hud",()=>hM(t)),t.game=mM(t),applyCinematicRender(t),window.__androidLandscape?.bindGame(t)}await Nr("正在准备首帧画面",.92);try{if(t.level?.root?.name==="cyber-city")captureCyberEnvironment(t);await t.render.onLevelReady()}catch(h){console.error("[boot] render.onLevelReady failed: "+(h&&h.stack||h))}let a=0;if(window.__stats=()=>({...t.render.stats?t.render.stats():{},fps:a?+(1/a).toFixed(1):0,state:t.game&&t.game.state}),i.cam&&o(i),i.fov&&o({fov:i.fov}),!n&&(i.shot||i.autostart))try{t.game.start({skipIntro:!0})}catch(h){console.error("[boot] game.start failed",h)}i.noweapon&&t.weapon.setVisible&&t.weapon.setVisible(!1),e&&eP(t),setupMechPreview(t);await Nr("准备就绪",1),vM.classList.add("done"),setTimeout(()=>{vM.hidden=!0},700);let l=performance.now(),c=1,u=(h,f)=>{let p=t[h];if(p&&p.update)try{p.update(f)}catch(d){u.err[h]||(u.err[h]=1,console.error(`[loop] ${h}.update threw: ${d&&d.stack||d}`))}};u.err={},t.renderer.setAnimationLoop(()=>{let h=performance.now(),f=(h-l)/1e3;l=h,a=a?a*.95+f*.05:f;let p=Math.min(f,.05);i.dt&&(p=+i.dt),t.time.dt=p,t.time.t+=p,t.time.real=h/1e3,t.time.frame++,u("input",p);let d=!1;try{d=t.game.update(p)!==!1&&t.game.state!=="title"&&t.game.state!=="paused"}catch(v){u.err.game||(u.err.game=1,console.error("[loop] game.update threw: "+(v&&v.stack||v)))}if(n){if(t.showcaseInfo.update)try{t.showcaseInfo.update(p)}catch(v){u.err.sc||(u.err.sc=1,console.error("[loop] showcase update threw: "+(v&&v.stack||v)))}}else d&&(u("player",p),u("weapon",p),u("enemies",p));if(t.weapon&&t.weapon.setWetness&&t.level&&t.level.interiorBoxes&&t.level.interiorBoxes[0]){let g=t.camera.position,x=t.level.interiorBoxes.some(v=>g.x>v.min.x&&g.x<v.max.x&&g.z>v.min.z&&g.z<v.max.z&&g.y>=v.min.y&&g.y<v.max.y);c+=((x?.3:1)-c)*Math.min(1,p*(x?.25:.6));try{t.weapon.setWetness(c)}catch{}}t.game.state!=="paused"&&(u("fx",p),u("ground",p),u("level",p),u("backdrop",p),u("mats",p)),u("audio",p),u("hud",p),s&&(t.camera.position.copy(s.pos),t.camera.lookAt(s.look)),t.bench&&t.bench.frame(f);try{t.render.frame(p)}catch(v){u.err.render||(u.err.render=1,console.error("[loop] render.frame threw: "+(v&&v.stack||v)))}t.input.endFrame&&t.input.endFrame(),window.__frames++,window.__frames===2&&(window.__ready=!0)})}function eP(i){let e=document.createElement("pre");e.id="bench",e.style.cssText='position:absolute;left:12px;top:12px;z-index:90;margin:0;padding:10px 12px;font:12px/1.45 "PingFang SC",ui-monospace,monospace;color:#d8f0d0;background:rgba(0,0,0,.72);white-space:pre-wrap;max-width:min(560px,90vw);pointer-events:none',document.getElementById("app").appendChild(e);let t="unknown";try{let f=i.renderer.getContext(),p=f.getExtension("WEBGL_debug_renderer_info");t=p?f.getParameter(p.UNMASKED_RENDERER_WEBGL):f.getParameter(f.RENDERER)}catch{}let n=i.level.cinematicPath&&i.level.cinematicPath.length>=2?i.level.cinematicPath:[{pos:[-32,1.7,6],look:[0,2,5]},{pos:[10,1.7,6],look:[30,6,0]}],s=[],o=0,r=0,a=30,l=new W,c=new W,u=new W,h=new W;i.player&&(i.player.enabled=!1),i.bench={frame(f){o+=f;let p=o/a%1*(n.length-1),d=Math.min(n.length-2,Math.floor(p)),v=p-d,g=v*v*(3-2*v);if(l.fromArray(n[d].pos),c.fromArray(n[d+1].pos),u.fromArray(n[d].look),h.fromArray(n[d+1].look),i.camera.position.lerpVectors(l,c,g),i.camera.lookAt(u.lerp(h,g)),o>2&&s.push(f*1e3),s.length>3e3&&s.shift(),o-r>1&&s.length>10){r=o;let x=s.slice().sort((M,E)=>M-E),y=x.reduce((M,E)=>M+E,0)/x.length,b=x[Math.floor(x.length*.99)],m=x[x.length>>1],A=i.render.stats?i.render.stats():{},_=i.renderer.getDrawingBufferSize(new Ae);e.textContent=`零点突袭性能测试  t=${o.toFixed(0)}s
 GPU: ${t}
