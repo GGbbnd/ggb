@@ -175,7 +175,7 @@ function bootMiniGame() {
 
     wrap('setObjective', (txt) => { state.objective = String(txt || ''); });
     wrap('setRelays', (cut, total) => { state.relaysCut = cut | 0; state.relaysTotal = total | 0; });
-    wrap('setPrompt', (label, prog) => { state.promptLabel = label || null; state.promptProgress = Number(prog || 0); });
+    wrap('setPrompt', (label, prog, mode) => { state.promptMode = mode; state.promptLabel = label || null; state.promptProgress = Number(prog || 0); });
     wrap('radio', (txt, sec) => {
       state.radioText = String(txt || '');
       state.radioUntil = Date.now() + Math.max(1.5, Number(sec || 3.5)) * 1000;
