@@ -1,0 +1,162 @@
+newmtl ceramic_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.172 0.172 0.172
+Ns 66.0
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl ceramic_edge
+Kd 0.77255 0.75294 0.71765
+Ks 0.172 0.172 0.172
+Ns 66.0
+d 1.0
+
+newmtl edge_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.298 0.298 0.298
+Ns 67.8
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl edge_edge
+Kd 0.14902 0.14510 0.14902
+Ks 0.298 0.298 0.298
+Ns 67.8
+d 1.0
+
+newmtl alloy_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.424 0.424 0.424
+Ns 81.4
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl alloy_edge
+Kd 0.36863 0.37647 0.38039
+Ks 0.424 0.424 0.424
+Ns 81.4
+d 1.0
+
+newmtl graphite_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.177 0.177 0.177
+Ns 33.7
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl graphite_edge
+Kd 0.18824 0.18824 0.19216
+Ks 0.177 0.177 0.177
+Ns 33.7
+d 1.0
+
+newmtl rubber_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.109 0.109 0.109
+Ns 19.3
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl rubber_edge
+Kd 0.16863 0.16471 0.16863
+Ks 0.109 0.109 0.109
+Ns 19.3
+d 1.0
+
+newmtl rubber_rearPad
+Kd 0.95000 0.95000 0.95000
+Ks 0.109 0.109 0.109
+Ns 19.3
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl inlay_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.181 0.181 0.181
+Ns 62.5
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl inlay_edge
+Kd 0.12549 0.45098 0.46275
+Ks 0.181 0.181 0.181
+Ns 62.5
+d 1.0
+
+newmtl graphite_nosePanel
+Kd 0.95000 0.95000 0.95000
+Ks 0.177 0.177 0.177
+Ns 33.7
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl hood_edge
+Kd 0.20784 0.21176 0.22353
+Ks 0.321 0.321 0.321
+Ns 57.4
+d 1.0
+
+newmtl machined_edge
+Kd 0.45882 0.46667 0.47843
+Ks 0.442 0.442 0.442
+Ns 73.4
+d 1.0
+
+newmtl graphite_opticFlank
+Kd 0.95000 0.95000 0.95000
+Ks 0.177 0.177 0.177
+Ns 33.7
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl lens_edge
+Kd 0.30980 0.52157 0.53333
+Ks 0.199 0.199 0.199
+Ns 105.6
+d 0.28
+
+newmtl reticle_edge
+Kd 0.95686 0.35686 0.21961
+Ks 0.105 0.105 0.105
+Ns 52.6
+d 0
+Ke .92 .067 .022
+
+newmtl smoke_edge
+Kd 0.24706 0.22745 0.21176
+Ks 0.154 0.154 0.154
+Ns 73.4
+d 1.0
+
+newmtl smoke_magFront
+Kd 0.95000 0.95000 0.95000
+Ks 0.154 0.154 0.154
+Ns 73.4
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl smoke_magBack
+Kd 0.95000 0.95000 0.95000
+Ks 0.154 0.154 0.154
+Ns 73.4
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl smoke_art
+Kd 0.95000 0.95000 0.95000
+Ks 0.154 0.154 0.154
+Ns 73.4
+d 1.0
+map_Kd PAC-9-surface.jpg
+
+newmtl charcoal_edge
+Kd 0.05098 0.05490 0.05882
+Ks 0.114 0.114 0.114
+Ns 12.5
+d 1.0
+
+newmtl bronze_edge
+Kd 0.52941 0.40000 0.24706
+Ks 0.375 0.375 0.375
+Ns 71.5
+d 1.0
