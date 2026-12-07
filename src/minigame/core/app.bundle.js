@@ -5065,7 +5065,6 @@ float metalnessFactor = metalness * slORM.b;
   const coral = new T.MeshStandardMaterial({color:0xef6e78, emissive:0xdc4452, emissiveIntensity:2.2, roughness:.36});
   const lanternSoft = new T.MeshStandardMaterial({color:0xffd9a8, emissive:0xff9c4a, emissiveIntensity:1.7, roughness:.48});
   const concreteJoints = city.M("concrete_painted", {color:0x465158});
-  const accentMaterials = [cyan,amber,pink,cyan];
   const boxRotation = new T.Matrix4();
   const boxTranslation = new T.Matrix4();
   function emitGeometry(geometry, material, cast=true) {
@@ -5106,10 +5105,13 @@ float metalnessFactor = metalness * slORM.b;
     geometry.translate(x,y,z);
     emitGeometry(geometry,material);
   }
-  function signTexture(text, subtext, color, vertical=false, badge="") {
+  const neonSignClock={value:0};
+  const neonSignSupply={value:1};
+  const neonSignRates={market:.23,restaurant:.16,bar:.28,hotel:.1,clinic:.19,corp:.24,residence:.08};
+  function signTexture(text, subtext, color, vertical=false, badge="", motionStyle="", compact=false) {
     const canvas=document.createElement("canvas");
     const cw=vertical?256:1024, ch=vertical?1024:256;
-    const scale=isMobile?.5:1;
+    const scale=isMobile ? (compact ? .25 : .5) : 1;
     canvas.width=Math.round(cw*scale);
     canvas.height=Math.round(ch*scale);
     const ctx=canvas.getContext("2d");
@@ -5128,7 +5130,7 @@ float metalnessFactor = metalness * slORM.b;
       ctx.fillRect(14,ch-24,cw-28,10);
       ctx.shadowColor=color; ctx.shadowBlur=12;
       ctx.textAlign="center"; ctx.textBaseline="middle";
-      const chars=Array.from(text).slice(0,5);
+      const chars=Array.from(text);
       const step=(ch-180)/Math.max(1,chars.length);
       ctx.font=`700 ${Math.min(138,Math.floor(step*.74))}px 'Microsoft YaHei',sans-serif`;
       chars.forEach((char,index)=>ctx.fillText(char,128,110+(index+.5)*step));
@@ -5137,7 +5139,7 @@ float metalnessFactor = metalness * slORM.b;
       ctx.shadowColor=color; ctx.shadowBlur=11;
       ctx.textAlign="left"; ctx.textBaseline="middle";
       ctx.font="700 108px 'Microsoft YaHei',sans-serif";
-      ctx.fillText(text,58,108,820);
+      ctx.fillText(text,58,108,badge?782:926);
       ctx.shadowBlur=0;
       ctx.fillStyle="rgba(225,235,240,.78)";
       ctx.font="500 28px ui-monospace,'Microsoft YaHei',sans-serif";
@@ -5156,42 +5158,115 @@ float metalnessFactor = metalness * slORM.b;
     const texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
     texture.anisotropy=isMobile?2:4;
-    return new T.MeshStandardMaterial({map:texture,emissiveMap:texture,emissive:0xffffff,emissiveIntensity:1.55,roughness:.32,metalness:.12});
+    const material=new T.MeshStandardMaterial({map:texture,emissiveMap:texture,emissive:0xffffff,emissiveIntensity:1.55,roughness:.32,metalness:.12});
+    material.name="灯箱 / "+text;
+    if(motionStyle) {
+      const phase=Array.from(text).reduce((sum,char)=>sum+char.codePointAt(0),0)%101/101;
+      const motion=new T.Vector3(neonSignRates[motionStyle]||.2,phase,vertical?1:0);
+      const tint=new T.Color(color);
+      material.customProgramCacheKey=()=>"district-neon-trim";
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uSignClock=neonSignClock;
+        shader.uniforms.uSignSupply=neonSignSupply;
+        shader.uniforms.uSignMotion={value:motion};
+        shader.uniforms.uSignTint={value:tint};
+        shader.fragmentShader="uniform float uSignClock;\nuniform float uSignSupply;\nuniform vec3 uSignMotion;\nuniform vec3 uSignTint;\n"+shader.fragmentShader;
+        shader.fragmentShader=shader.fragmentShader.replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+          vec2 trimUv = mix(vEmissiveMapUv, vEmissiveMapUv.yx, uSignMotion.z);
+          float rim = 1.0 - smoothstep(0.010, 0.028, abs(trimUv.y - 0.061));
+          float track = smoothstep(0.025, 0.045, trimUv.x) * (1.0 - smoothstep(0.955, 0.975, trimUv.x));
+          float trail = fract(uSignClock * uSignMotion.x + uSignMotion.y - trimUv.x);
+          float light = 1.0 - smoothstep(0.0, 0.34, trail);
+          totalEmissiveRadiance += emissive * uSignTint * rim * track * (0.20 + 1.5 * light);
+          totalEmissiveRadiance *= uSignSupply;
+        `);
+      };
+    }
+    return material;
   }
   function sign(material,w,h,x,y,z,rotation=0) {
     const plane=new T.Mesh(new T.PlaneGeometry(w,h),material);
     plane.position.set(x,y,z);plane.rotation.y=rotation;group.add(plane);
   }
-  function dressDistrictFacade(block, face) {
-    const {x,z,w,d,h,style}=block;
-    const warm=style==="restaurant"||style==="hotel";
-    const tint=style==="bar"?pink:warm?amber:cyan;
-    const frame=warm?bronze:metal;
-    for(const edge of [-1,1]) {
-      const rail=edge*(w/2-.36);
-      faceBox(face,frame,.26,h-4.6,.18,rail,(h+4.6)/2,.02);
-      faceBox(face,cladding,.09,h-4.8,.21,rail+edge*.11,(h+4.8)/2,.11);
-      for(let y=6.25;y<h-1;y+=5.6) {
-        faceBox(face,frame,.48,.32,.29,rail,y,.09);
-        faceBox(face,silver,.22,.05,.07,rail,y,.26,false);
-      }
+  function storefrontSign(block,face,compact=false) {
+    const {style,w}=block;
+    const color={hotel:"#f5cf86",restaurant:"#f5ba70",bar:"#ee90bf",clinic:"#a0e5da",market:"#83e4ef"}[style]||block.blade||"#93c7ed";
+    const material=signTexture(block.name,block.sub,color,false,block.badge||"",style,compact);
+    // Mount the cabinet on the awning's street edge, ahead of tie rods and the restaurant fascia.
+    const lip=compact ? .12 : ({hotel:2.22,bar:1.72,clinic:1.52,market:1.51}[style]||1.31);
+    const width=Math.min(w*.78,compact?5.6:7.2);
+    const height=compact ? .82 : 1;
+    const y=compact?3.02:3.81;
+    if(!compact) {
+      for(const side of [-1,1])faceBox(face,metal,.12,.1,lip-1.0,side*width*.36,3.37,(lip+1.0)/2);
     }
-    const serviceSide=block.type%2===0?-1:1;
-    const serviceX=serviceSide*(w/2-.72);
-    const slotH=Math.min(4.8,h*.2);
-    const slotY=h-slotH*.5-1.85;
-    faceBox(face,frame,.48,slotH+.25,.22,serviceX,slotY,.12);
-    faceBox(face,black,.32,slotH,.06,serviceX,slotY,.26);
-    for(let k=0;k<4;k++) {
-      faceBox(face,tint,.072,slotH*.17,.035,serviceX+.075,slotY+(k-1.5)*slotH*.21,.3,false);
-    }
-    for(const offset of [-1,1]) {
-      const cabinetX=x+offset*w*.24,cabinetZ=z+(style==="clinic"?.16:-.18)*d;
-      box(cladding,1.28,.48,.8,cabinetX,h+.47,cabinetZ,0,false);
-      box(frame,1.38,.07,.87,cabinetX,h+.74,cabinetZ,0,false);
-      for(let slot=-3;slot<=3;slot++){
-        box(metal,.085,.29,.035,cabinetX+slot*.15,h+.47,cabinetZ+.4,0,false);
+    faceBox(face,metal,width+.12,height+.10,.21,0,y,lip);
+    const center=localPoint(face,0,y,lip+.117);
+    sign(material,width,height,center.x,y,center.z,face.rotation);
+  }
+  // Street walls, roof equipment, facade details and collision all use these footprints.
+  function buildingTiers(block,floorCount,floorHeight,facing) {
+    const {x,z,w,d,h,style,type}=block;
+    const lower={x,z,w:w-.5,d:d-.5,base:4.4,top:h};
+    if(block.feature==="portrait")return [lower];
+    const dining=style==="restaurant",hotel=style==="hotel";
+    const split=dining ? .43 : hotel ? .57 : [.68,.70,.52,.60][type];
+    const splitFloor=Math.max(1,Math.min(floorCount-1,Math.round(split*floorCount)));
+    const shoulder=dining ? .75 : hotel ? .85 : [2.15,.5,2.35,1.75][type];
+    const otherSide=hotel?shoulder:.30;
+    const frontSetback=dining?2.4:hotel?1.65:style==="bar"?1.45:.5;
+    const rearSetback=style==="clinic"?1.1:.45;
+    const splitY=4.4+splitFloor*floorHeight;
+    return [
+      {...lower,top:splitY},
+      {x:x+(type%2?1:-1)*(shoulder-otherSide)/2,z:z+facing*(rearSetback-frontSetback)/2,
+        w:lower.w-shoulder-otherSide,d:lower.d-frontSetback-rearSetback,base:splitY,top:h}
+    ];
+  }
+
+  function dressBuildingTier(block,tier,facing,floorHeight) {
+    const {x,z,w,d,base,top}=tier;
+    const height=top-base,mid=(base+top)/2;
+    const face={cx:x,cz:z+facing*d/2,rotation:facing>0?0:Math.PI};
+    const {style,type}=block;
+    if(style==="corp") {
+      // Electronics and logistics use service spines. Industrial towers expose the diagonal frame.
+      for(const side of [-1,1]) {
+        const sideX=x+side*(w/2+.08);
+        if(type===2) {
+          const bays=Math.max(1,Math.round(height/6));
+          for(let bay=0;bay<bays;bay++) {
+            const end=(bay%2?1:-1)*d*.43;
+            beam(silver,[sideX,base+height*bay/bays,z-end],[sideX,base+height*(bay+1)/bays,z+end],.105);
+          }
+        } else {
+          faceBox(face,metal,.25,height,.44,side*w*.45,mid,.14);
+          faceBox(face,type===3?bronze:silver,.065,height,.08,side*w*.45,mid,.39,false);
+        }
       }
+      const spineX=x+(type%2?1:-1)*(w/2+.08);
+      box(cladding,.32,height,d*.25,spineX,mid,z-d*.18);
+      for(let y=base+.55;y<top-.35;y+=1.45)
+        box(type===3?amber:cyan,.035,.075,d*.19,spineX+(type%2?1:-1)*.18,y,z-d*.18,0,false);
+    } else if(style==="restaurant"||style==="hotel") {
+      // The slab edge and warm reveal wrap around the side walls as well as the frontage.
+      for(let y=base+floorHeight;y<=top+.01;y+=floorHeight) {
+        box(style==="hotel"?bronze:warmWood,w+.32,.17,d+.32,x,y-.13,z);
+        faceBox(face,lanternSoft,w*.73,.04,.06,0,y-.24,.13,false);
+      }
+    } else if(style==="bar") {
+      for(let slat=0;slat<5;slat++) {
+        const u=-w*.43+slat*.26;
+        faceBox(face,metal,.10,height,.43,u,mid,.17);
+        if(slat%2===0)faceBox(face,pink,.036,height*.78,.04,u,mid,.4,false);
+      }
+    } else {
+      for(const side of [-1,1]) {
+        faceBox(face,silver,.32,height,.25,side*(w/2-.24),mid,.06);
+        faceBox(face,cyan,.065,height*.84,.045,side*(w/2-.24),mid,.21,false);
+      }
+      for(let y=base+floorHeight;y<top-.3;y+=floorHeight*2)
+        faceBox(face,silver,w*.87,.09,.52,0,y,.21);
     }
   }
 
@@ -5739,7 +5814,7 @@ float metalnessFactor = metalness * slORM.b;
   function buildPanoramicVideoScreen(block, face) {
     const {x,z,w}=block;
     const facing=z<0?1:-1;
-    const sw=9.2,sh=4.5,sy=11.4;
+    const sw=Math.min(9.2,w-1.05),sh=sw*.49,sy=11.4;
     const cw=isMobile?192:320,ch=isMobile?96:160;
     const pCanvas=document.createElement("canvas");
     pCanvas.width=cw;pCanvas.height=ch;
@@ -5824,29 +5899,29 @@ float metalnessFactor = metalness * slORM.b;
   const blocks = [
     // 南排沿街写实赛博建筑群（精准业态区分，克制高端招牌布局）
     {x:-46,z:-20,w:12,d:12,h:10.8,type:0,style:"market",name:"港夜超市",sub:"HARBOR NIGHT · GROCERY 24H",badge:"24H",shop:"market",blade:"#7ce8f0"},
-    {x:-21,z:-20,w:12,d:12,h:27,type:1,style:"corp",name:"光轨通讯",sub:"OPTIC NETWORK · TOWER 07",badge:"HQ",blade:"#7ce8f0",roofSign:"OPTIC // 光轨通讯"},
-    {x:13,z:-20,w:11,d:12,h:25,type:2,style:"clinic",name:"星环义体",sub:"ORBIT · CYBERNETICS CLINIC",badge:"MED",blade:"#7ce8f0"},
-    {x:24.5,z:-21,w:8,d:10,h:19,type:3,style:"restaurant",name:"夜航酒楼",sub:"NIGHT HARBOR · RAMEN & GRILL",badge:"食",shop:"bar",blade:"#f5ba70"},
-    {x:46,z:-20,w:12,d:12,h:40,type:3,style:"hotel",feature:"portrait",name:"霓光大酒店",sub:"NEON GRAND HOTEL · SUITES",badge:"HOTEL",blade:"#ef9dc3"},
+    {x:-21,z:-20,w:9,d:9,h:27,type:1,style:"corp",name:"光轨通讯",sub:"OPTIC NETWORK · TOWER 07",badge:"HQ",blade:"#7ce8f0",roofSign:"OPTIC // 光轨通讯"},
+    {x:13,z:-20,w:9,d:9,h:22,type:2,style:"clinic",name:"星环义体",sub:"ORBIT · CYBERNETICS CLINIC",badge:"MED",blade:"#7ce8f0"},
+    {x:24.5,z:-21,w:7,d:8,h:16,type:3,style:"restaurant",name:"夜航酒楼",sub:"NIGHT HARBOR · RAMEN & GRILL",badge:"食",shop:"bar",blade:"#f5ba70"},
+    {x:46,z:-20,w:11,d:10,h:40,type:3,style:"hotel",feature:"portrait",name:"霓光大酒店",sub:"NEON GRAND HOTEL · SUITES",badge:"HOTEL",blade:"#ef9dc3"},
     // 南侧二排城市纵深楼群
-    {x:-46,z:-36,w:13,d:10,h:29,type:2,style:"corp",name:"海港数据塔",sub:"HARBOR DATA CENTER"},
-    {x:-31,z:-36,w:12,d:10,h:24,type:3,style:"restaurant",name:"潮讯食堂",sub:"TIDE HARBOR · LATE DINER",badge:"夜宵"},
-    {x:-15,z:-36,w:11,d:10,h:31,type:0,style:"corp",name:"零点算力大厦",sub:"ZERO COMPUTE · AI LABS"},
-    {x:16,z:-36,w:13,d:10,h:28,type:1,style:"corp",name:"深蓝科技",sub:"DEEP BLUE SYSTEMS"},
-    {x:34,z:-36,w:14,d:10,h:35,type:2,style:"corp",name:"赤潮金融中心",sub:"CRIMSON TIDE · CAPITAL",badge:"FIN",roofSign:"CRIMSON CAPITAL"},
+    {x:-46,z:-36,w:10,d:8,h:28,type:2,style:"corp",name:"海港数据塔",sub:"HARBOR DATA CENTER"},
+    {x:-31,z:-36,w:9,d:8,h:15,type:3,style:"restaurant",name:"潮讯食堂",sub:"TIDE HARBOR · LATE DINER",badge:"夜宵"},
+    {x:-15,z:-36,w:9,d:8,h:31,type:0,style:"corp",name:"零点算力大厦",sub:"ZERO COMPUTE · AI LABS"},
+    {x:16,z:-36,w:10,d:8,h:27,type:1,style:"corp",name:"深蓝科技",sub:"DEEP BLUE SYSTEMS"},
+    {x:34,z:-36,w:10,d:8,h:32,type:2,style:"corp",name:"赤潮金融中心",sub:"CRIMSON TIDE · CAPITAL",badge:"FIN",roofSign:"CRIMSON CAPITAL"},
     {x:49,z:-36,w:10,d:10,h:24,type:0,style:"residence",name:"东港住宅",sub:"EAST HARBOR RESIDENCE"},
     // 北排沿街写实赛博建筑群
     {x:-46,z:20,w:10.5,d:12,h:13.2,type:0,style:"bar",name:"地下酒馆",sub:"UNDERGROUND · COCKTAIL BAR",badge:"BAR",shop:"bar",blade:"#e87ab2"},
-    {x:-31,z:21,w:11,d:12,h:24,type:2,style:"bar",name:"暗流酒吧",sub:"UNDERTOW · NIGHT LOUNGE",badge:"CLUB",blade:"#7ce8f0"},
-    {x:-16,z:21,w:11,d:12,h:29,type:1,style:"hotel",name:"雾港君悦酒店",sub:"MIST HARBOR · GRAND SUITES",badge:"HOTEL",blade:"#f5cf86",roofSign:"MIST HARBOR HOTEL"},
-    {x:14,z:21,w:13,d:12,h:16,type:0,style:"restaurant",name:"雨市海鲜坊",sub:"RAIN MARKET · SEAFOOD DINER",badge:"鲜",shop:"market"},
-    {x:29,z:21,w:11,d:12,h:26,type:3,style:"clinic",name:"脉冲生物",sub:"PULSE · BIOTECH MEDICAL",badge:"MED",blade:"#7ce8f0"},
-    {x:45,z:21,w:12,d:12,h:30,type:2,style:"corp",name:"赤道机电",sub:"EQUATOR · HEAVY INDUSTRIES",badge:"CORP",blade:"#ef7a82",roofSign:"EQUATOR CORP"},
+    {x:-31,z:21,w:8,d:9,h:21,type:2,style:"bar",name:"暗流酒吧",sub:"UNDERTOW · NIGHT LOUNGE",badge:"CLUB",blade:"#7ce8f0"},
+    {x:-16,z:21,w:9,d:9,h:27,type:1,style:"hotel",name:"雾港君悦酒店",sub:"MIST HARBOR · GRAND SUITES",badge:"HOTEL",blade:"#f5cf86",roofSign:"MIST HARBOR HOTEL"},
+    {x:14,z:21,w:10,d:9,h:13,type:0,style:"restaurant",name:"雨市海鲜坊",sub:"RAIN MARKET · SEAFOOD DINER",badge:"鲜",shop:"market"},
+    {x:29,z:21,w:8,d:9,h:23,type:3,style:"clinic",name:"脉冲生物",sub:"PULSE · BIOTECH MEDICAL",badge:"MED",blade:"#7ce8f0"},
+    {x:45,z:21,w:9,d:9,h:27,type:2,style:"corp",name:"赤道机电",sub:"EQUATOR · HEAVY INDUSTRIES",badge:"CORP",blade:"#ef7a82",roofSign:"EQUATOR CORP"},
     // 北侧二排城市纵深楼群
-    {x:-47,z:36,w:12,d:10,h:22,type:1,style:"market",name:"雾港药房",sub:"MIST HARBOR · PHARMACY 24H",badge:"RX"},
-    {x:-29,z:36,w:14,d:10,h:27,type:3,style:"corp",name:"七区能源大厦",sub:"SECTOR 07 · POWER GRID"},
-    {x:20,z:36,w:14,d:10,h:25,type:1,style:"corp",name:"北港物流大厦",sub:"NORTH LOGISTICS TOWER"},
-    {x:43,z:36,w:14,d:10,h:32,type:0,style:"corp",name:"黑曜集团总部",sub:"OBSIDIAN HOLDINGS"}
+    {x:-47,z:36,w:9,d:8,h:18,type:1,style:"market",name:"雾港药房",sub:"MIST HARBOR · PHARMACY 24H",badge:"RX"},
+    {x:-29,z:36,w:10,d:8,h:27,type:3,style:"corp",name:"七区能源大厦",sub:"SECTOR 07 · POWER GRID"},
+    {x:20,z:36,w:10,d:8,h:23,type:1,style:"corp",name:"北港物流大厦",sub:"NORTH LOGISTICS TOWER"},
+    {x:43,z:36,w:10,d:8,h:30,type:0,style:"corp",name:"黑曜集团总部",sub:"OBSIDIAN HOLDINGS"}
   ];
   const lightPositions=[];
   const buildingProfiles=[];
@@ -6345,7 +6420,7 @@ float metalnessFactor = metalness * slORM.b;
     }
     // The bridge cable lands on the rising roof service mast, over the shopfront.
     cableMount(x+4,face.cz,facing,5.79);
-    const mastLabel=signTexture("港夜 24H","HARBOR NIGHT · FRESH MARKET","#90f4f3",false,"24H");
+    const mastLabel=signTexture("港夜 24H","HARBOR NIGHT · FRESH MARKET","#90f4f3",false,"24H","market");
     faceBox(face,black,6.85,1.02,.28,0,4.8,.1);
     sign(mastLabel,6.58,.87,x,4.8,face.cz+facing*.257,face.rotation);
     faceBox(face,cyan,6.44,.026,.04,0,4.27,.28,false);
@@ -6414,11 +6489,11 @@ float metalnessFactor = metalness * slORM.b;
         }
       }
     }
-    const blade=signTexture("地下酒馆","","#ee8cb4",true);
-    const bladeX=x+4.62, bladeZ=face.cz-facing*.16;
-    box(black,.14,3.42,.58,bladeX,6.25,bladeZ);
-    for(const side of [-1,1])sign(blade,.52,3.2,bladeX+side*.081,6.25,bladeZ,side*Math.PI/2);
-    for(const y of [4.81,7.7])box(metal,.62,.08,.71,bladeX-.25,y,bladeZ);
+    const blade=signTexture("地下酒馆","","#ee8cb4",true,"","bar");
+    const bladeX=x+4.62, bladeZ=face.cz+facing*1.08;
+    box(black,.14,3.42,.86,bladeX,6.25,bladeZ);
+    for(const side of [-1,1])sign(blade,.80,3.2,bladeX+side*.081,6.25,bladeZ,side*Math.PI/2);
+    for(const y of [4.81,7.7])box(metal,.10,.08,.86,bladeX,y,face.cz+facing*.26);
     faceBox(face,amber,2.25,.032,.06,0,3.2,.87,false);
     cableMount(x+4,face.cz,facing,4.38);
   }
@@ -6492,7 +6567,7 @@ float metalnessFactor = metalness * slORM.b;
     }
     box(metal,2.14,2.62,.13,x,1.39,entryZ+.145);
     box(windowDim,1.82,2.34,.065,x,1.37,entryZ+.227,0,false);
-    const towerSign=signTexture("东港住宅","EAST HARBOR · BLOCK 07","#f3cb9b",false,"R07");
+    const towerSign=signTexture("东港住宅","EAST HARBOR · BLOCK 07","#f3cb9b",false,"R07","residence");
     sign(towerSign,2.97,.42,x,2.94,entryZ+.262,0);
     faceBox(facade,metal,3.43,.18,.72,0,3.25,.041);
     faceBox(facade,roomLamp,2.16,.033,.17,0,3.125,.205,false);
@@ -6527,41 +6602,37 @@ float metalnessFactor = metalness * slORM.b;
     }
     const frontFace={cx:x,cz:front,span:w,rotation:frontRotation};
     if(block.feature==="portrait")buildPortraitLandmark(block,frontFace);
-    else if(!(x===-46&&Math.abs(z)===20)&&!(x===49&&z===-36))dressDistrictFacade(block,frontFace);
     if(x===-21&&z===-20)buildPanoramicVideoScreen(block,frontFace);
-    // 移动端显存与加载速度优化：二排背街高楼（|z|>=30）走高精玻璃幕墙轻量化通道，增加竖向幕墙明框立柱、避难层百叶腰线与退台塔冠
+    const floorCount=Math.max(2,Math.floor((h-4.4)/2.8));
+    const floorHeight=(h-4.4)/floorCount;
+    const tiers=buildingTiers(block,floorCount,floorHeight,facing);
+    const roofProfile=tiers[tiers.length-1];
+    // The simpler mobile back row retains each tower's terraces and collision.
     if(isMobile&&Math.abs(z)>=30) {
       const cwMat=curtainMats[blockIndex%3];
-      box(brick,w,4.2,d,x,2.1,z);
-      box(concreteJoints,w+.28,.28,d+.28,x,4.25,z,0,false);
-      box(cwMat,w-.2,h-4.2,d-.2,x,4.2+(h-4.2)/2,z,0,false);
-      // 竖向金属幕墙立梃 + 中段设备避难层深色百叶腰带
-      for(const mu of [-w*.32,0,w*.32]) {
-        box(metal,.16,h-4.4,.22,x+mu,4.3+(h-4.4)/2,z+facing*(d/2-.04),0,false);
+      box(brick,w,4.4,d,x,2.2,z);
+      box(concreteJoints,w+.28,.28,d+.28,x,4.26,z,0,false);
+      city.col(x-w/2,0,z-d/2,x+w/2,4.4,z+d/2,"concrete");
+      for(const tier of tiers) {
+        box(cwMat,tier.w,tier.top-tier.base,tier.d,tier.x,(tier.base+tier.top)/2,tier.z,0,false);
+        box(metal,tier.w+.16,.22,tier.d+.16,tier.x,tier.top-.1,tier.z,0,false);
+        dressBuildingTier(block,tier,facing,floorHeight);
+        city.col(tier.x-tier.w/2,tier.base,tier.z-tier.d/2,tier.x+tier.w/2,tier.top,tier.z+tier.d/2,"concrete");
       }
-      if(h>=24) {
-        const beltY=Math.round(h*.58);
-        box(metal,w+.12,.85,d+.12,x,beltY,z,0,false);
-        box(silver,w+.16,.1,d+.16,x,beltY+.44,z,0,false);
-      }
-      // 退台式建筑塔冠
-      box(metal,w+.34,.44,d+.34,x,h+.18,z,0,false);
-      box(cwMat,w*.68,2.1,d*.62,x,h+1.35,z,0,false);
-      box(silver,w*.72,.22,d*.66,x,h+2.48,z,0,false);
-      pipe(metal,.07,3.2,x+w*.2,h+4.0,z);
-      box(coral,.16,.18,.16,x+w*.2,h+5.7,z,0,false);
-      city.col(x-w/2,0,z-d/2,x+w/2,h,z+d/2,"concrete");
+      const roof=roofProfile;
+      box(cladding,roof.w*.58,1.2,roof.d*.52,roof.x,h+.6,roof.z);
+      box(silver,roof.w*.61,.15,roof.d*.55,roof.x,h+1.25,roof.z,0,false);
+      storefrontSign(block,frontFace,true);
       if(block.roofSign) {
-        const rMat=signTexture(block.roofSign,block.sub,block.blade||"#7ce8f0",false,block.badge||"");
-        const rw=Math.min(w*.84,8.6),rh=1.85,rz=z+facing*(d/2-.35);
-        box(metal,rw+.16,rh+.16,.18,x,h+rh*.5+2.6,rz,0,false);
-        sign(rMat,rw,rh,x,h+rh*.5+2.6,rz+facing*.11,frontRotation);
+        const rMat=signTexture(block.roofSign,block.sub,block.blade||"#7ce8f0",false,block.badge||"",block.style);
+        const rw=roof.w*.85,rh=1.35,rz=roof.z+facing*roof.d*.26;
+        box(metal,rw+.16,rh+.16,.18,roof.x,h+1.27+rh*.5,rz,0,false);
+        sign(rMat,rw,rh,roof.x,h+1.27+rh*.5,rz+facing*.11,frontRotation);
       }
       buildingProfiles.push({x,z,w,d,h,shopGlassZ:front,shopDepth:1.8,front});
       continue;
     }
     const facade=concrete[type];
-    const accent=accentMaterials[type];
     const shopGlassInset=.78;
     const shopDepth=block.shop==="market"?Math.min(7.2,d-2.4):block.shop?2.45:2.15;
     const shopFloor=.07;
@@ -6608,7 +6679,8 @@ float metalnessFactor = metalness * slORM.b;
     faceBox(frontFace,metal,w,.24,.9,0,3.15,-.32);
     faceBox(frontFace,metal,w+.55,.14,1.58,0,3.33,.47);
     faceBox(frontFace,silver,w+.57,.07,.06,0,3.35,1.27);
-    faceBox(frontFace,accent,w*.84,.032,.06,0,3.24,1.18,false);
+    const awningLight=block.style==="bar"?pink:block.style==="restaurant"||block.style==="hotel"?amber:cyan;
+    faceBox(frontFace,awningLight,w*.84,.032,.06,0,3.24,1.18,false);
     for(const rodU of [-w*.36,0,w*.36]) {
       const pWall=localPoint(frontFace,rodU,4.18,.08);
       const pTip=localPoint(frontFace,rodU,3.38,1.16);
@@ -6696,10 +6768,7 @@ float metalnessFactor = metalness * slORM.b;
       faceBox(frontFace,timber,1.8,.36,.055,benchU,.83,1.77);
       for(const side of [-1,1])faceBox(frontFace,metal,.05,.7,.05,benchU+side*.67,.56,1.76);
     }
-    const shopColor=block.style==="hotel"?"#f5cf86":block.style==="restaurant"?"#f5ba70":block.style==="bar"?"#e87ab2":block.style==="clinic"?"#7ce8f0":block.shop==="market"?"#88edf2":"#88edf2";
-    const shopMaterial=signTexture(block.name,block.sub,shopColor,false,block.badge||"");
-    faceBox(frontFace,metal,w*.88,.68,.2,0,3.74,.03);
-    sign(shopMaterial,w*.84,.59,x,3.74,front+facing*.145,frontRotation);
+    storefrontSign(block,frontFace);
     lightPositions.push({pos:[x,2.65,front-facing*1.2],color:block.shop==="bar"?0xff6a9a:block.shop==="market"?0x9ad4dc:type===2?0x8dced7:0xffbc78,intensity:12,distance:9});
     if (x===-46 && (z===-20 || z===20)) {
       if (block.shop==="market") finishCornerMarket(frontFace,x,z,w,d,facing);
@@ -6708,15 +6777,16 @@ float metalnessFactor = metalness * slORM.b;
       continue;
     }
     // Floor plates and walls form real apertures. There is no solid box behind the windows.
-    const floorCount=Math.max(5,Math.floor((h-4.4)/2.8));
-    const floorHeight=(h-4.4)/floorCount;
-    let roofProfile;
+    if(block.feature!=="portrait") {
+      for(const tier of tiers)dressBuildingTier(block,tier,facing,floorHeight);
+    }
+    const hospitality=block.style==="hotel"||block.style==="restaurant";
+    const windowSpacing=block.style==="hotel"?1.75:block.style==="restaurant"?2.75:2.25;
+    const glazing=block.style==="clinic" ? .83 : hospitality ? .73 : .65;
     for(let floor=0;floor<floorCount;floor++) {
-      const stepped=(type===0||type===2)&&floor>=floorCount-2;
-      const profile={x:x+(stepped?(blockIndex%2?.35:-.35):0),z:z-(stepped?facing*.4:0),w:w-(stepped?1.9:.5),d:d-(stepped?2.0:.5)};
-      roofProfile=profile;
       const y0=4.4+floor*floorHeight;
       const y1=y0+floorHeight;
+      const profile=y0+.001<tiers[0].top?tiers[0]:roofProfile;
       const wallThickness=.34;
       const winHeight=type===3?1.82:1.58;
       const windowBottom=y0+.66;
@@ -6728,9 +6798,9 @@ float metalnessFactor = metalness * slORM.b;
       box(windowDim,profile.w-2.35,floorHeight-.1,profile.d-2.35,profile.x,y0+floorHeight/2,profile.z);
       const faceSpecs=facesAt(profile.x,profile.z,profile.w,profile.d);
       faceSpecs.forEach((face,faceIndex)=>{
-        const columns=Math.max(3,Math.floor(face.span/1.85));
+        const columns=Math.max(2,Math.round(face.span/windowSpacing));
         const pitch=face.span/columns;
-        const winWidth=pitch*(type===3?.76:.62);
+        const winWidth=pitch*glazing;
         const pierWidth=pitch-winWidth;
         const surface=type===1&&faceIndex>1?cladding:facade;
         faceBox(face,surface,face.span,lowerHeight,wallThickness,0,y0+lowerHeight/2,-wallThickness/2);
@@ -6743,7 +6813,7 @@ float metalnessFactor = metalness * slORM.b;
         for(let column=0;column<columns;column++) {
           const u=(column+.5-columns/2)*pitch;
           const roll=random();
-          const lit=roll<.32;
+          const lit=roll<(hospitality ? .50 : .36);
           const pane=lit?clearGlass:glass;
           // Window reveals are three-dimensional, with glass inset into the wall.
           for(const side of [-1,1]) faceBox(face,metal,.055,winHeight,.29,u+side*(winWidth/2-.025),windowCenter,-.16);
@@ -6775,11 +6845,13 @@ float metalnessFactor = metalness * slORM.b;
       });
       const minZ=profile.z-profile.d/2,maxZ=profile.z+profile.d/2;
       city.col(profile.x-profile.w/2,y0,minZ,profile.x+profile.w/2,y1,maxZ,"concrete");
-      if(stepped&&floor===floorCount-2) {
-        // A low parapet and drainage edge make the setback read as a roof terrace.
-        box(metal,w-.35,.12,d-.35,x,y0+.12,z);
-        for(const side of [-1,1]) box(silver,w-.35,.06,.055,x,y0+.85,z+side*(d-.5)/2);
-        for(const side of [-1,1]) box(silver,.055,.06,d-.5,x+side*(w-.5)/2,y0+.85,z);
+      if(tiers.length>1&&Math.abs(y1-tiers[0].top)<.001) {
+        box(concreteJoints,profile.w+.1,.18,profile.d+.1,x,y1-.09,z);
+        edgeRail(x,y1,z,profile.w,profile.d);
+        if(block.style==="restaurant"||block.style==="hotel") {
+          for(const side of [-1,1])
+            balconyGarden(x+side*profile.w*.31,y1,z+facing*(profile.d/2-.48),1.22);
+        }
       }
     }
     const roofY=h+.1;
@@ -6789,30 +6861,28 @@ float metalnessFactor = metalness * slORM.b;
       box(concreteJoints,.18,.45,roofProfile.d,roofProfile.x+side*roofProfile.w/2,roofY+.23,roofProfile.z);
     }
     // Side servicing, supported balconies and fire stairs introduce varied silhouettes.
-    const sideX=x+w/2+.08;
-    pipe(rust,.065,h-1,sideX,h/2,z-d*.31);
-    pipe(silver,.045,h-3,sideX+.12,h/2-.5,z+d*.22);
-    if(blockIndex===0||blockIndex===4||blockIndex===6) {
-      for(let y=6.8;y<h-2;y+=5.5) {
-        const balconyX=x+w/2+.72;
-        box(metal,1.45,.13,1.45,balconyX,y,z+d*.16);
-        beam(metal,[x+w/2,y-1,z+d*.16-.55],[balconyX+.6,y-.05,z+d*.16-.55],.035);
-        beam(metal,[x+w/2,y-1,z+d*.16+.55],[balconyX+.6,y-.05,z+d*.16+.55],.035);
-        for(const side of [-1,1]) {
-          box(metal,1.45,.055,.045,balconyX,y+1.05,z+d*.16+side*.69);
-          for(let n=0;n<5;n++) box(silver,.025,1.0,.025,x+w/2+.05+n*.32,y+.53,z+d*.16+side*.69);
-        }
-        box(metal,.045,.055,1.45,balconyX+.7,y+1.05,z+d*.16);
-        for(let n=0;n<5;n++) box(silver,.025,1.0,.025,balconyX+.7,y+.53,z+d*.16-.65+n*.32);
+    const lower=tiers[0],sideX=lower.x+lower.w/2;
+    for(const [pz,mat,radius] of [[z-d*.31,rust,.065],[z+d*.22,silver,.045]]) {
+      const length=lower.top-.65;
+      pipe(mat,radius,length,sideX+.11,lower.top-length/2,pz);
+      for(let y=2.8;y<lower.top;y+=3.2)box(metal,.27,.08,.18,sideX+.06,y,pz);
+    }
+    if(block.feature==="portrait"||block.style==="restaurant") {
+      for(let y=4.4+floorHeight;y<lower.top-.5;y+=2*floorHeight) {
+        const balconyX=sideX+.59,balconyZ=z+d*.16;
+        box(metal,1.20,.13,1.45,balconyX,y,balconyZ);
+        for(const side of [-1,1])
+          beam(metal,[sideX-.06,y-.8,balconyZ+side*.58],[balconyX+.52,y,balconyZ+side*.58],.04);
+        edgeRail(balconyX,y+.065,balconyZ,1.14,1.40);
       }
     }
     if(blockIndex===1||blockIndex===7) {
-      const stairX=x+w/2+.64;
-      for(let level=0,y=4.8;y<h-3;y+=2.45,level++) {
+      const stairX=sideX+.50;
+      for(let level=0,y=4.8;y<lower.top-2.46;y+=2.45,level++) {
         const direction=level%2?1:-1;
         const zStart=z+direction*1.5;
         box(metal,1.1,.12,1.0,stairX,y,zStart);
-        beam(metal,[x+w/2,y-.7,zStart],[stairX+.4,y-.05,zStart],.04);
+        beam(metal,[sideX-.04,y-.7,zStart],[stairX+.4,y-.05,zStart],.04);
         for(let step=0;step<12;step++) {
           const sy=y+step*.205,sz=zStart-direction*(.75+step*.25);
           box(metal,1.0,.055,.3,stairX,sy,sz);
@@ -6822,17 +6892,14 @@ float metalnessFactor = metalness * slORM.b;
         beam(silver,[stairX+.53,y+1,zStart],[stairX+.53,y+3.46,zStart-direction*3.6],.025);
       }
     }
-    box(cladding,roofProfile.w*.42,1.9,roofProfile.d*.29,roofProfile.x-.7,h+1.05,roofProfile.z+.4);
-    box(metal,roofProfile.w*.45,.12,roofProfile.d*.32,roofProfile.x-.7,h+2.05,roofProfile.z+.4);
-    for(let n=0;n<3;n++) {
-      box(silver,1.0,.8,.9,roofProfile.x-1.5+n*1.35,h+.62,roofProfile.z-d*.18);
-      pipe(metal,.34,.06,roofProfile.x-1.5+n*1.35,h+1.06,roofProfile.z-d*.18);
-      for(let slat=0;slat<4;slat++) box(metal,.8,.035,.035,roofProfile.x-1.5+n*1.35,h+.42+slat*.12,roofProfile.z-d*.18+.46);
+    if(block.style==="market"||block.style==="restaurant")
+      rooftopVent(roofProfile.x,roofY+.1,roofProfile.z,roofProfile.w*.4,roofProfile.d*.34);
+    if(block.style==="corp"&&type===1) {
+      const mastX=roofProfile.x, mastZ=roofProfile.z;
+      pipe(metal,.075,2.8,mastX,h+4.15,mastZ);
+      pipe(silver,.035,1.5,mastX,h+5.05,mastZ,"x");
+      box(coral,.13,.16,.13,mastX,h+5.58,mastZ,0,false);
     }
-    pipe(metal,.055,3.5,roofProfile.x+roofProfile.w*.27,h+2,roofProfile.z-d*.18);
-    pipe(silver,.025,1.8,roofProfile.x+roofProfile.w*.27,h+2.5,roofProfile.z-d*.18,"x");
-    box(coral,.18,.22,.18,roofProfile.x+roofProfile.w*.27,h+3.8,roofProfile.z-d*.18,0,false);
-    // 按建筑业态重塑写实 3A 大楼立面层次与高空塔冠（靠结构退台、金属百叶设备层、竖向翼板与暖冷室内透光区分，绝无俗气发光描边）
     const style=block.style||"corp";
     let signBaseY=roofY;
     if(style==="hotel") {
@@ -6865,11 +6932,17 @@ float metalnessFactor = metalness * slORM.b;
         pipe(black,.1,.028,lp.x,2.97,lp.z);
         pipe(black,.1,.028,lp.x,2.71,lp.z);
       }
-      const ductX=x-w/2-.22,ductZ=z-facing*d*.15;
-      box(silver,.38,h-.8,.36,ductX,h/2+.4,ductZ);
-      for(let cy=3.2;cy<h-.5;cy+=3.2) box(metal,.48,.08,.46,ductX,cy,ductZ);
-      box(metal,.95,.82,.95,ductX+.45,roofY+.52,ductZ);
-      pipe(silver,.28,.45,ductX+.45,roofY+1.1,ductZ);
+      const ductZ=z-facing*d*.15;
+      let lastX=x-w/2-.13,lastY=.8;
+      for(const tier of tiers) {
+        const ductX=tier.x-tier.w/2-.16;
+        box(silver,Math.abs(lastX-ductX)+.32,.34,.34,(lastX+ductX)/2,lastY+.17,ductZ);
+        box(silver,.32,tier.top-lastY,.34,ductX,(tier.top+lastY)/2,ductZ);
+        for(let cy=tier.base+.6;cy<tier.top;cy+=3.2)box(metal,.42,.08,.4,ductX,cy,ductZ);
+        lastX=ductX;lastY=tier.top;
+      }
+      box(metal,.95,.82,.95,lastX+.35,roofY+.52,ductZ);
+      pipe(silver,.28,.45,lastX+.35,roofY+1.1,ductZ);
     } else if(style==="bar") {
       // 赛博酒吧/酒廊：哑光黑钢深凹门头 + 暗藏品红/琥珀间接洗墙灯槽 + 侧向排风工业管廊
       faceBox(frontFace,black,w*.9,.26,1.72,0,3.44,.84);
@@ -6883,7 +6956,6 @@ float metalnessFactor = metalness * slORM.b;
       // 义体/生物诊所：拉丝不锈钢洁净挑檐 + 立面横向遮阳翼板 + 顶部无菌新风百叶塔冠
       faceBox(frontFace,silver,w*.92,.2,1.52,0,3.46,.74);
       faceBox(frontFace,cyan,w*.78,.03,.04,0,3.34,1.38,false);
-      for(let fy=7.2;fy<h-2;fy+=5.6) faceBox(frontFace,silver,w*.86,.07,.32,0,fy,.18);
       const cwW=roofProfile.w*.76,cwD=roofProfile.d*.68;
       box(cladding,cwW,1.85,cwD,roofProfile.x,roofY+1.02,roofProfile.z);
       box(silver,cwW+.32,.18,cwD+.32,roofProfile.x,roofY+2.02,roofProfile.z);
@@ -6892,16 +6964,8 @@ float metalnessFactor = metalness * slORM.b;
       }
       signBaseY=roofY+2.0;
     } else if(style==="corp") {
-      // 跨国科技/金融总部：贯通式深色金属幕墙结构立肋 + 中段设备避难层 + 退台玻璃设备塔冠与双翼立柱
-      for(const ribU of [-w*.32,0,w*.32]) {
-        faceBox(frontFace,metal,.18,h-4.4,.26,ribU,4.4+(h-4.4)/2,.12);
-        faceBox(frontFace,silver,.055,h-4.4,.29,ribU,4.4+(h-4.4)/2,.14);
-      }
-      if(h>=25) {
-        const mechY=4.4+Math.floor(floorCount*.55)*floorHeight;
-        box(metal,roofProfile.w+.24,.68,roofProfile.d+.24,roofProfile.x,mechY,roofProfile.z);
-        for(let s=-2;s<=2;s++) faceBox(frontFace,silver,w*.14,.06,.16,s*(w*.18),mechY,.18);
-      }
+      const beltY=lower.top-.45;
+      box(metal,lower.w+.18,.52,lower.d+.18,lower.x,beltY,lower.z);
       const crW=roofProfile.w*.78,crD=roofProfile.d*.72,crH=2.5;
       box(glass,crW,crH,crD,roofProfile.x,roofY+crH/2+.15,roofProfile.z,0,false);
       box(metal,crW+.36,.32,crD+.36,roofProfile.x,roofY+crH+.28,roofProfile.z);
@@ -6917,22 +6981,23 @@ float metalnessFactor = metalness * slORM.b;
       faceBox(frontFace,cyan,w*.82,.03,.05,0,3.26,1.18,false);
     }
     if(block.blade) {
-      const blade=signTexture(block.name,"",block.blade,true);
+      const blade=signTexture(block.name,"",block.blade,true,"",block.style);
       const sideSign=(blockIndex%2===0)?-1:1;
-      const signX=x+sideSign*(w/2+.38);
+      const signX=x+sideSign*(w/2-.46);
       const signH=Math.min(5.2,Math.max(3.8,h*.22));
       const signY=Math.min(h-3.6,7.8+(blockIndex%3)*1.8);
-      box(metal,.18,signH+.14,.62,signX,signY,front+facing*.68);
-      sign(blade,.56,signH,signX-.11,signY,front+facing*.68,-Math.PI/2);
-      sign(blade,.56,signH,signX+.11,signY,front+facing*.68,Math.PI/2);
+      const bladeZ=front+facing*1.08;
+      box(metal,.18,signH+.14,.86,signX,signY,bladeZ);
+      sign(blade,.8,signH,signX-.11,signY,bladeZ,-Math.PI/2);
+      sign(blade,.8,signH,signX+.11,signY,bladeZ,Math.PI/2);
       for(const by of [signY-signH*.34,signY+signH*.34]) {
-        box(metal,.64,.07,.08,x+sideSign*(w/2+.12),by,front+facing*.48);
-        box(silver,.12,.18,.12,x+sideSign*(w/2-.02),by,front+facing*.48);
+        box(metal,.10,.07,.86,signX,by,front+facing*.26);
+        box(silver,.18,.24,.10,signX,by,front+facing*.05);
       }
     }
     if(block.roofSign) {
       const rColor=block.blade||"#7ce8f0";
-      const rMat=signTexture(block.roofSign,block.sub,rColor,false,block.badge||"");
+      const rMat=signTexture(block.roofSign,block.sub,rColor,false,block.badge||"",block.style);
       const rw=Math.min(roofProfile.w*.84,8.6),rh=1.85;
       const rz=roofProfile.z+facing*(roofProfile.d/2-.38);
       for(const sx of [-rw*.36,rw*.36]) {
@@ -6944,75 +7009,90 @@ float metalnessFactor = metalness * slORM.b;
     }
     buildingProfiles.push({x,z,w,d,h,shopGlassZ:innerFront,shopDepth,front});
   }
-  // 1) 南侧中巷高空玻璃连廊（升级桥底重型钢桁架横梁与斜撑细节）
-  const bridgeX=-3.75,bridgeZ=-20,bridgeSpan=22.8;
-  box(metal,bridgeSpan,.24,2.6,bridgeX,11.9,bridgeZ);
-  box(concreteJoints,bridgeSpan+.2,.16,2.8,bridgeX,14.45,bridgeZ);
-  for(let tx=-13.8;tx<=6.2;tx+=2.5) {
-    box(metal,.14,.36,2.72,tx,11.66,bridgeZ);
-    if(tx<6.0) {
-      beam(metal,[tx,11.55,bridgeZ-1.2],[tx+2.5,11.82,bridgeZ+1.2],.032);
+  // 西街口的两段短雨棚贴着侧墙，正面店招和主街上空均留空。
+  const buildingNamed=name=>blocks.find(block=>block.name===name);
+  const opticTower=buildingNamed("光轨通讯");
+  const harborHotel=buildingNamed("雾港君悦酒店");
+  for(const [building,side,edgeLight] of [[opticTower,1,cyan],[harborHotel,-1,roomLamp]]) {
+    const frontSide=building.z<0?1:-1;
+    const wallX=building.x+side*building.w/2;
+    const length=Math.min(4.8,building.d-.9);
+    const z=building.z+frontSide*(building.d/2-.55-length/2);
+    const reach=1.65,centerX=wallX+side*(reach/2-.1),tipX=wallX+side*(reach-.1);
+    box(metal,reach,.12,length,centerX,3.13,z);
+    box(silver,.1,.16,length,tipX,3.1,z);
+    box(edgeLight,.04,.035,length-.25,tipX+side*.055,3.09,z,0,false);
+    for(const end of [-1,1]) {
+      const bracketZ=z+end*(length/2-.34);
+      box(metal,.24,.64,.15,wallX,2.82,bracketZ);
+      beam(metal,[wallX,2.56,bracketZ],[tipX-side*.12,3.07,bracketZ],.05);
     }
+    city.col(centerX-reach/2,3.05,z-length/2,centerX+reach/2,3.19,z+length/2,"metal");
   }
-  for(const side of [-1,1]) {
-    box(glass,bridgeSpan-.3,2.3,.06,bridgeX,13.15,bridgeZ+side*1.23,0,false);
-    box(metal,bridgeSpan,.18,.14,bridgeX,12.0,bridgeZ+side*1.3);
-    box(metal,bridgeSpan,.12,.14,bridgeX,14.35,bridgeZ+side*1.3);
-    for(let x=-14.6;x<7.0;x+=1.65)box(silver,.075,2.35,.12,x,13.2,bridgeZ+side*1.3);
-  }
-  box(cyan,bridgeSpan-.5,.07,.09,bridgeX,11.73,bridgeZ+1.28,0,false);
-  box(coral,bridgeSpan-.5,.07,.09,bridgeX,14.52,bridgeZ+1.28,0,false);
-  city.col(-15.1,11.75,bridgeZ-1.4,7.6,14.6,bridgeZ+1.4,"metal");
-  // 2) 横跨主霓虹大街的两座 3A 级赛博空中连廊（升级底部钢结构横肋、斜腹杆桁架与检修导轨）
-  for(const [ax,ay,spanZ,cz,title,sub,col,trim] of [
-    [-19.5,11.3,29.4,0.5,"第七街区 // 霓虹大道","NEON AVENUE · SECTOR 07","#53e5f0",cyan],
-    [13.5,12.3,29.4,0.5,"零点协议 // ZERO BREACH","MIST HARBOR · TRANSIT CORRIDOR","#ff4655",coral]
+
+  // 两处连廊均横接同一排楼的侧墙，端梁伸进楼身以承接层板。
+  const clinicTower=buildingNamed("星环义体");
+  for(const [left,right,y,depth,glazed] of [
+    [opticTower,clinicTower,12.15,1.9,true],
+    [buildingNamed("北港物流大厦"),buildingNamed("黑曜集团总部"),8.0,1.35,false]
   ]) {
-    box(metal,3.0,.28,spanZ,ax,ay,cz);
-    box(concreteJoints,3.2,.18,spanZ+.2,ax,ay+2.55,cz);
-    for(let tz=cz-spanZ/2+1.8;tz<cz+spanZ/2-1.5;tz+=3.2) {
-      box(metal,3.16,.32,.16,ax,ay-.22,tz);
-      if(tz+3.2<cz+spanZ/2-1.0) {
-        beam(silver,[ax-1.35,ay-.32,tz],[ax+1.35,ay-.08,tz+3.2],.028);
+    const start=left.x+left.w/2-1.55,end=right.x-right.w/2+1.55;
+    const span=end-start,x=(start+end)/2,z=(left.z+right.z)/2;
+    const bays=Math.ceil(span/3);
+    box(metal,span,.22,depth,x,y,z);
+    city.col(start,y-.11,z-depth/2,end,y+.11,z+depth/2,"metal");
+    for(const side of [-1,1]) {
+      const edgeZ=z+side*(depth/2-.05);
+      box(metal,span,.22,.12,x,y-.13,edgeZ);
+      box(silver,span,.09,.09,x,y+1.12,edgeZ);
+      city.col(start,y+1.075,edgeZ-.045,end,y+1.165,edgeZ+.045,"metal");
+      if(glazed) {
+        box(clearGlass,span,.95,.045,x,y+.6,edgeZ,0,false);
+        city.col(start,y+.125,edgeZ-.023,end,y+1.075,edgeZ+.023,"glass");
+        box(cyan,span-.24,.035,.04,x,y-.15,edgeZ+side*.07,0,false);
+      } else {
+        box(metal,span,.055,.06,x,y+.6,edgeZ);
+        city.col(start,y+.57,edgeZ-.03,end,y+.63,edgeZ+.03,"metal");
+      }
+      for(let bay=1;bay<bays;bay++) {
+        box(metal,.065,1.05,.075,start+bay*span/bays,y+.59,edgeZ);
+      }
+      for(const [wall,direction] of [[start,1],[end,-1]]) {
+        box(metal,1.65,.64,.24,wall+direction*.78,y-.26,edgeZ);
+        beam(metal,[wall+direction*.82,y-.8,edgeZ],[wall+direction*2.1,y-.2,edgeZ],.075);
       }
     }
-    for(const side of [-1,1]) {
-      box(glass,.07,2.25,spanZ-.4,ax+side*1.42,ay+1.28,cz,0,false);
-      box(metal,.16,.18,spanZ,ax+side*1.5,ay+.12,cz);
-      box(metal,.16,.14,spanZ,ax+side*1.5,ay+2.45,cz);
-      box(metal,.14,.28,spanZ-.2,ax+side*1.46,ay-.22,cz);
-      box(trim,.1,.09,spanZ-.6,ax+side*1.54,ay-.12,cz,0,false);
-      box(side>0?pink:cyan,.09,.08,spanZ-.6,ax+side*1.54,ay+2.64,cz,0,false);
-      for(let z=cz-spanZ/2+1.2;z<cz+spanZ/2-1;z+=2.2) box(silver,.12,2.3,.08,ax+side*1.5,ay+1.28,z);
-    }
-    const banner=signTexture(title,sub,col,false);
-    box(black,.14,1.68,8.4,ax-1.54,ay+1.3,0);
-    box(black,.14,1.68,8.4,ax+1.54,ay+1.3,0);
-    sign(banner,8.2,1.55,ax-1.62,ay+1.3,0,-Math.PI/2);
-    sign(banner,8.2,1.55,ax+1.62,ay+1.3,0,Math.PI/2);
-    city.col(ax-1.6,ay-.38,cz-spanZ/2,ax+1.6,ay+2.7,cz+spanZ/2,"metal");
   }
-  // 3) 中北纵街高空霓虹引导门廊（框出中北纵街闸与北区物流大门轴线）
+
+  // 中北纵街标识位于巷内，由两侧楼身承托，主街视线可越过牌架。
   {
-    const az=17.5,ay=9.6,spanX=19.2;
-    box(metal,spanX,.35,.75,-1.2,ay,az);
-    box(cyan,spanX-.4,.09,.12,-1.2,ay-.22,az-.38,0,false);
-    box(coral,spanX-.4,.09,.12,-1.2,ay+.22,az-.38,0,false);
-    const archMat=signTexture("中北纵街 // 物流通道","NORTH CORRIDOR · RELAY 02","#53e5f0",false);
-    sign(archMat,7.4,1.35,0,ay+1.0,az-.42,Math.PI);
-    sign(archMat,7.4,1.35,0,ay+1.0,az+.42,0);
+    const fishMarket=buildingNamed("雨市海鲜坊");
+    const start=harborHotel.x+harborHotel.w/2-1.55,end=fishMarket.x-fishMarket.w/2+1.55;
+    const x=(start+end)/2,z=(harborHotel.z+fishMarket.z)/2,y=8.55;
+    box(metal,end-start,.24,.38,x,y,z);
+    box(cyan,end-start-.3,.04,.04,x,y-.065,z-.20,0,false);
+    city.col(start,y-.12,z-.19,end,y+.12,z+.19,"metal");
+    const plaque=signTexture("中北纵街 // 物流通道","NORTH CORRIDOR · RELAY 02","#53e5f0",false);
+    box(black,4.3,.77,.16,x,y+.5,z);
+    sign(plaque,4.2,.70,x,y+.5,z-.09,Math.PI);
+    sign(plaque,4.2,.70,x,y+.5,z+.09,0);
+    city.col(x-2.15,y+.12,z-.08,x+2.15,y+.885,z+.08,"metal");
   }
-  // 高空跨街电缆（精准锚定在南北沿街大楼立面）
-  for(const [cableX,startZ,endZ,cy] of [[-42,-14,14,10.2],[-29,-14.5,15,9.6],[-11,-14,15,10.4],[25,-16,15,9.8],[42,-14,15,10.6]]) {
-    for(const anchorZ of [startZ,endZ]) {
-      box(metal,.3,.18,.6,cableX,cy,anchorZ);
-      pipe(silver,.055,.34,cableX,cy+.14,anchorZ);
+
+  // 后排低压线只跨相邻楼的侧巷，每段从一侧的绝缘子落到另一侧。
+  for(const [left,right] of [
+    [buildingNamed("雾港药房"),buildingNamed("七区能源大厦")],
+    [buildingNamed("深蓝科技"),buildingNamed("赤潮金融中心")]
+  ]) {
+    const z=(left.z+right.z)/2-.7;
+    const start=left.x+left.w/2+.16,end=right.x-right.w/2-.16;
+    for(const [wall,side] of [[start,1],[end,-1]]) {
+      box(metal,.72,.15,.22,wall-side*.31,6.82,z);
+      pipe(silver,.07,.30,wall,7.02,z);
     }
-    for(let segment=0;segment<16;segment++) {
-      const z0=startZ+(endZ-startZ)*segment/16,z1=startZ+(endZ-startZ)*(segment+1)/16;
-      const y0=cy-Math.sin(segment/16*Math.PI)*1.35;
-      const y1=cy-Math.sin((segment+1)/16*Math.PI)*1.35;
-      beam(black,[cableX,y0,z0],[cableX,y1,z1],.026);
+    for(let segment=0;segment<8;segment++) {
+      const a=segment/8,b=(segment+1)/8;
+      beam(black,[start+(end-start)*a,7.15-3.2*a*(1-a),z],[start+(end-start)*b,7.15-3.2*b*(1-b),z],.025);
     }
   }
   // 360° 写实玻璃幕墙摩天楼群（多段退台、竖向金属结构肋、避难设备腰带与多样化塔冠，复用批次零额外 DrawCall）
@@ -7080,7 +7160,12 @@ float metalnessFactor = metalness * slORM.b;
     mesh.name="market-products-"+batch.material.name;
     mesh.computeBoundingSphere();group.add(mesh);productCount+=batch.matrices.length;
   }
-  return {root:group,lightPositions,buildingCount:blocks.length,batchCount:batches.size,buildingProfiles,marketInteriorProfiles,productCount,update(dt){for(let k=0;k<videoUpdaters.length;k++)videoUpdaters[k](dt);}};
+  return {root:group,lightPositions,buildingCount:blocks.length,batchCount:batches.size,buildingProfiles,marketInteriorProfiles,productCount,update(dt){
+    neonSignClock.value+=dt;
+    const supply=i.level?.power?.active ? .15 : 1;
+    neonSignSupply.value+=(supply-neonSignSupply.value)*(1-Math.exp(-dt*(supply<1?5:3.8)));
+    for(const updateVideo of videoUpdaters)updateVideo(dt);
+  }};
 }
 
 
@@ -7661,6 +7746,113 @@ function buildCyberStreetProps(i, city, root) {
     }
   }
   return {vehicles:2,vendingMachines:2,utilityCabinets:2,bins:6};
+}
+
+function buildDistrictResidents(i, root) {
+  const T=i.THREE, residents=[];
+  const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.74,metalness:.08});
+  const up=new T.Vector3(0,1,0);
+  function resident(role,x,y,z,yaw,coat,skin,trim) {
+    const seated=role==="commuter", cook=role==="cook", door=role==="doorman";
+    const actor=new T.Group();
+    actor.name="resident-"+role;actor.position.set(x,y,z);actor.rotation.y=yaw;root.add(actor);
+    // Bake coloured cloth, skin and equipment into each rigid part. Only the
+    // head, working arm and upper body need independent transforms at runtime.
+    const sphere=new T.SphereGeometry(1,14,10),cube=new T.BoxGeometry(1,1,1);
+    let pieces=[];
+    function add(geo,color){
+      const tint=new T.Color(color),p=geo.attributes.position,colors=new Float32Array(p.count*3);
+      for(let k=0;k<p.count;k++)tint.toArray(colors,k*3);
+      geo.setAttribute("color",new T.BufferAttribute(colors,3));pieces.push(geo);
+    }
+    function shape(source,color,x,y,z,w,h,d){
+      add(source.clone().scale(w,h,d).translate(x,y,z),color);
+    }
+    function limb(color,start,end,r1,r2){
+      const a=new T.Vector3(...start),b=new T.Vector3(...end),axis=b.clone().sub(a);
+      const g=new T.CylinderGeometry(r2,r1,axis.length(),12);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up,axis.normalize()));
+      const mid=a.lerp(b,.5);add(g.translate(mid.x,mid.y,mid.z),color);
+    }
+    function bake(parent){
+      const part=new T.Mesh(Ii(pieces),fabric);part.receiveShadow=true;parent.add(part);
+      for(const piece of pieces)piece.dispose();pieces=[];
+      return part;
+    }
+    const trousers=0x384451,boot=0x252b32,hip=seated?.58:.91;
+    for(const side of [-1,1]){
+      const kx=side*.115,kz=seated?.37:.04,az=seated?.39:side*.06;
+      limb(trousers,[side*.10,hip,0],[kx,.49,kz],.105,.081);
+      limb(trousers,[kx,.49,kz],[kx,.12,az],.083,.062);
+      shape(sphere,boot,kx,.087,az+.037,.086,.082,.145);
+    }
+    bake(actor);
+    const torso=new T.Group();torso.position.y=hip;actor.add(torso);
+    const profile=[[.185,-.10],[.21,0],[.16,.14],[.20,.36],[.218,.43],[.17,.48],[.084,.51]];
+    add(new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),18).scale(1,1,.77),coat);
+    shape(cube,trim,-.105,.34,.126,.08,.035,.016);
+    shape(cube,0x52606a,0,.21,.146,.012,.38,.012);
+    if(cook)shape(cube,0x534e46,0,.10,.153,.29,.56,.02);
+    if(door)shape(cube,0x242933,-.135,.38,.13,.068,.103,.045);
+    limb(coat,[-.185,.40,0],[-.23,.20,.01],.081,.064);
+    limb(coat,[-.23,.20,.01],[-.19,.06,.135],.066,.047);
+    shape(sphere,skin,-.19,.04,.145,.047,.064,.041);
+    limb(skin,[0,.45,0],[0,.56,0],.067,.066);
+    bake(torso);
+    const headPivot=new T.Group();headPivot.position.y=.53;torso.add(headPivot);
+    shape(sphere,skin,0,.102,0,.103,.137,.095);
+    shape(sphere,skin,0,.099,.092,.022,.031,.023);
+    for(const side of [-1,1]){
+      shape(sphere,0x372f32,side*.041,.138,.086,.021,.008,.009);
+      shape(sphere,skin,side*.101,.105,0,.019,.033,.021);
+    }
+    shape(sphere,cook?0xd7d0bc:0x322c30,0,.189,-.011,.111,.079,.102);
+    if(cook||seated)shape(sphere,cook?0xbeb8a6:trim,0,.181,.068,.104,.016,.088);
+    if(door)shape(sphere,0x55bfc9,.105,.112,0,.014,.027,.022);
+    bake(headPivot);
+    const arm=new T.Group();arm.position.set(.182,.402,0);torso.add(arm);
+    limb(coat,[0,0,0],[.076,-.20,.075],.082,.065);
+    limb(coat,[.076,-.20,.075],[.03,-.18,.275],.066,.046);
+    shape(sphere,skin,.032,-.17,.30,.048,.045,.061);
+    if(cook){
+      limb(0xb4b6ad,[.032,-.17,.30],[.032,-.24,.57],.012,.012);
+      shape(sphere,0xa5acac,.032,-.24,.57,.042,.018,.057);
+    }else if(!door){
+      shape(cube,0x253541,.03,-.139,.31,.087,.132,.019);
+      shape(cube,0x8eced4,.03,-.139,.298,.071,.108,.008);
+    }
+    bake(arm);sphere.dispose();cube.dispose();
+    residents.push({actor,torso,arm,headPivot,role,phase:residents.length*1.83,alarm:0,pose:0});
+  }
+  resident("clerk",-41.75,.14,-16.55,-.16,0x4f7572,0xb78163,0xffda8c);
+  resident("cook",-28.63,.02,-10.86,0,0xa36447,0xc79675,0xe6cd8e);
+  resident("doorman",-49.4,.06,12.65,Math.PI-.38,0x454351,0x996c56,0xb58ba6);
+  resident("commuter",14.0,.02,10.82,Math.PI+.13,0xaf864e,0xc38d72,0x536473);
+  i.events.on("weapon:fire",({origin})=>{
+    if(!origin)return;
+    for(const person of residents)if(person.actor.position.distanceToSquared(origin)<18*18)person.alarm=3.5;
+  });
+  let time=0;
+  cityReset();
+  function cityReset(){
+    for(const person of residents){person.alarm=0;person.pose=0;}
+  }
+  i.events.on("game:state",({state})=>{if(state==="intro"||state==="title")cityReset();});
+  return function update(dt){
+    if(i.game?.state!=="playing")return;
+    time+=dt;
+    for(const person of residents){
+      person.alarm=Math.max(0,person.alarm-dt);
+      const target=person.alarm>0?1:i.level?.power?.active?.48:0;
+      person.pose+=(target-person.pose)*(1-Math.exp(-dt*5));
+      if(person.actor.position.distanceToSquared(i.camera.position)>55*55)continue;
+      const wave=Math.sin(time*(person.role==="cook"?1.8:.85)+person.phase);
+      person.torso.rotation.x=.045+person.pose*.63;
+      person.headPivot.rotation.y=Math.sin(time*.65+person.phase)*(.18+person.pose*.3);
+      person.headPivot.rotation.x=(person.role==="commuter"?.23:.06)-person.pose*.17;
+      person.arm.rotation.x=wave*(person.role==="cook"?.23:.08)-person.pose*.85;
+    }
+  };
 }
 
 function buildCyberStreetLife(i, city, root) {
@@ -12144,6 +12336,7 @@ async function C1(i) {
   buildCyberGround(i,city,root);
   buildCyberStreetProps(i,city,root);
   buildCyberStreetLife(i,city,root);
+  city.updaters.push(buildDistrictResidents(i,root));
   const mainRoad=buildMainRoadCover(i,city,root);
   const regions={north:buildNorthLogistics(i,city,root),east:buildEastFoundry(i,city,root)};
   function vector(value){return value?.isVector3?value:new lt.Vector3(...value);}
