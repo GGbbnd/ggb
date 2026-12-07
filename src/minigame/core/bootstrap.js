@@ -33,6 +33,7 @@ function bootMiniGame() {
   let uiCam = null;
   let uiTex = null;
   let lastUiDrawMs = 0;
+  let drawnState = null;
 
   function getGame() {
     return g.__G || null;
@@ -57,8 +58,7 @@ function bootMiniGame() {
         const G = getGame();
         if (!G || !G.game) return;
         ui.clearTouches();
-        if (G.game.run) G.game.run.retries = (G.game.run.retries || 0) + 1;
-        G.game.start({ quick: true });
+        G.game.retry();
       },
       restart() {
         const G = getGame();
@@ -110,7 +110,9 @@ function bootMiniGame() {
       if (origFrame) origFrame(dt);
       const now = Date.now();
       // 30Hz 刷新 2D Canvas UI（交互时立绘），控制移动端纹理上传带宽
-      if (ui.dirty || now - lastUiDrawMs >= 33) {
+      const state = G.game?.state || 'boot';
+      if (state !== drawnState || ui.dirty || (state !== 'paused' && now - lastUiDrawMs >= 33)) {
+        drawnState = state;
         ui.dirty = false;
         lastUiDrawMs = now;
         if (uiCtx) ui.render(uiCtx, Math.min(dt || 0.033, 0.1), G);
@@ -173,6 +175,7 @@ function bootMiniGame() {
       };
     };
 
+    wrap('setMarkers', (markers) => { state.markers = markers || []; });
     wrap('setObjective', (txt) => { state.objective = String(txt || ''); });
     wrap('setRelays', (cut, total) => { state.relaysCut = cut | 0; state.relaysTotal = total | 0; });
     wrap('setPrompt', (label, prog, mode) => { state.promptMode = mode; state.promptLabel = label || null; state.promptProgress = Number(prog || 0); });
