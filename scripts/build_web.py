@@ -26,7 +26,7 @@ def main():
         html = html.replace(source, inline)
     release_dir = ROOT / "releases" / "web"
     if args.mobile:
-        html = html.replace("<title>零点突袭 · ZERO BREACH</title>", "<title>零点突袭 · 手机浏览器版</title>")
+        html = html.replace("<title>零点突击 · ZERO BREACH</title>", "<title>零点突击 · 手机浏览器版</title>")
         out = release_dir / "mobile" / "index.html"
     else:
         out = release_dir / "zero-breach.html"

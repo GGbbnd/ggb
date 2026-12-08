@@ -576,9 +576,9 @@ class CanvasUI {
     // 标题
     ctx.fillStyle = 'rgba(255, 70, 85, 0.35)';
     ctx.font = 'bold 46px sans-serif';
-    ctx.fillText('零点突袭', cx - 2, cy - 12);
+    ctx.fillText('零点突击', cx - 2, cy - 12);
     ctx.fillStyle = C.bone;
-    ctx.fillText('零点突袭', cx, cy - 12);
+    ctx.fillText('零点突击', cx, cy - 12);
 
     // 进度条
     const barW = Math.min(320, w * 0.64);
@@ -634,9 +634,9 @@ class CanvasUI {
     const titleSize = h < 360 ? 38 : 48;
     ctx.fillStyle = 'rgba(255, 70, 85, 0.32)';
     ctx.font = `900 ${titleSize}px sans-serif`;
-    ctx.fillText('零点突袭', lx - 2, topY + titleSize + 20);
+    ctx.fillText('零点突击', lx - 2, topY + titleSize + 20);
     ctx.fillStyle = C.bone;
-    ctx.fillText('零点突袭', lx, topY + titleSize + 20);
+    ctx.fillText('零点突击', lx, topY + titleSize + 20);
 
     // 副标题简述
     ctx.fillStyle = C.boneDim;

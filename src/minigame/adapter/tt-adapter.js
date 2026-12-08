@@ -2,7 +2,7 @@
  * 抖音小游戏运行时完整适配层（tt-adapter.js）
  * 作用：
  * 1. 桥接抖音小游戏原生 Canvas（主屏 WebGL + 离屏 2D 贴图生成）、存储、震动、音频与安全区。
- * 2. 提供轻量虚拟 DOM 垫片，使零点突袭 3D 引擎（app.bundle.js）无需浏览器 DOM 即可零报错运行。
+ * 2. 提供轻量虚拟 DOM 垫片，使零点突击 3D 引擎（app.bundle.js）无需浏览器 DOM 即可零报错运行。
  * 3. 自动采集启动进度与 HUD 事件，供原生 2D Canvas UI 实时绘制。
  */
 (function initDouyinAdapter() {
