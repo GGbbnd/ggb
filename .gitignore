@@ -9,6 +9,9 @@ desktop.ini
 backups/snapshots/*.zip
 releases/douyin-minigame/
 releases/web/
+releases/android/
+src/android/build/
+src/android/zerobreach.keystore
 __pycache__/
 *.pyc
 node_modules/

@@ -1,10 +1,15 @@
 """Build a standalone browser game from the current web sources."""
 import argparse
+import base64
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "web"
+
+
+def inline_png_uri(path: Path) -> str:
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
 def main():
@@ -16,6 +21,14 @@ def main():
     css = (WEB / "styles" / "ui.css").read_text(encoding="utf-8")
     code = (WEB / "js" / "app.bundle.js").read_text(encoding="utf-8")
     code = re.sub(r"</script", lambda _: r"<\/script", code, flags=re.IGNORECASE)
+
+    # Inline icons as Base64 Data URIs so standalone HTML has zero external requests (works offline / file://)
+    icon_192_uri = inline_png_uri(WEB / "icon-192.png")
+    favicon_uri = inline_png_uri(WEB / "favicon.png")
+    code = code.replace("./icon-192.png", icon_192_uri).replace("./favicon.png", favicon_uri)
+    html = html.replace("./icon-192.png", icon_192_uri).replace("./favicon.png", favicon_uri)
+    html = re.sub(r'\s*<link rel="icon" href="\./favicon\.ico"[^>]*>\s*', "\n", html)
+
     replacements = {
         '<link rel="stylesheet" href="./styles/ui.css">': f"<style>{css}</style>",
         '<script src="./js/app.bundle.js"></script>': f"<script>{code}</script>",
@@ -26,13 +39,18 @@ def main():
         html = html.replace(source, inline)
     release_dir = ROOT / "releases" / "web"
     if args.mobile:
-        html = html.replace("<title>零点突击 · ZERO BREACH</title>", "<title>零点突击 · 手机浏览器版</title>")
+        html = html.replace("<title>零点突击 · ZERO BREACH</title>", "<title>零点突击 · 手机单文件版</title>")
         out = release_dir / "mobile" / "index.html"
+        out_named = release_dir / "零点突击-手机单文件版.html"
     else:
         out = release_dir / "zero-breach.html"
+        out_named = None
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8")
     print(out)
+    if out_named is not None:
+        out_named.write_text(html, encoding="utf-8")
+        print(out_named)
 
 
 if __name__ == "__main__":
