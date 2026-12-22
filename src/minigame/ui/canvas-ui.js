@@ -170,6 +170,28 @@ class CanvasUI {
     this.hitKill = !!killed;
   }
 
+  _skinLabel(G) {
+    return G.weapon.cx36Reward.equipped ? 'CX-36：切回原版' : 'CX-36：装备闩卫纪念';
+  }
+
+  _titleActions(G) {
+    if (!G?.weapon?.cx36Reward?.unlocked&&!G?.weapon?.bladeReward?.unlocked) return this.titleButtons;
+    const list=[...this.titleButtons];
+    if(G.weapon.cx36Reward.unlocked)list.push({...list[0],id:'cx36Skin',label:this._skinLabel(G),primary:false});
+    if(G.weapon.bladeReward.unlocked)list.push({...list[0],id:"arcSkin",label:G.weapon.bladeReward.equipped?"弧光 · 切回原版":"弧光 · 装备极昼",primary:false});
+    const top = Math.max(10, this.safe.top + 6);
+    const bottom = Math.max(12, this.safe.bottom + 8);
+    const row = Math.min(44, Math.floor((this.height - top - bottom) / list.length));
+    const start = top + Math.round((this.height - top - bottom - row * list.length) / 2);
+    return list.map((button, index) => ({ ...button, y: start + index * row, h: row - 6 }));
+  }
+
+  _modalSkinAction(state, G) {
+    if (state === 'dead' || !G?.weapon?.cx36Reward?.unlocked) return null;
+    const primary = this.modalButtons[0];
+    return { x: primary.x, y: primary.y - 38, w: primary.w, h: 29, label: this._skinLabel(G) };
+  }
+
   _hitButton(btn, x, y) {
     if (btn.shape === 'circle') {
       return Math.hypot(x - btn.cx, y - btn.cy) <= btn.r + 8;
@@ -318,8 +340,9 @@ class CanvasUI {
       }
       if (this.layoutDraft) { this.startLayoutTouch(id, x, y); return; }
       if (state === 'title') {
-        for (const btn of this.titleButtons) {
+        for (const btn of this._titleActions(G)) {
           if (this._hitButton(btn, x, y)) {
+            if(btn.id==='arcSkin'){G.weapon.toggleBladeSkin();this.dirty=true;return;}if (btn.id === 'cx36Skin') { G.weapon.toggleCx36Skin(); this.dirty = true; return; }
             if (btn.id === 'gallery') { G?.modelGallery?.open(); return; }
             if (btn.id === 'layout') { this.layoutHint = ''; this.layoutDraft = { ...this.savedLayout }; this.clearTouches(); return; }
             if (btn.id === 'deploy') callbacks.deploy && callbacks.deploy();
@@ -337,6 +360,12 @@ class CanvasUI {
       }
 
       if (state === 'paused' || state === 'dead' || state === 'complete') {
+        const reward = this._modalSkinAction(state, G);
+        if (reward && this._hitButton(reward, x, y)) {
+          G.weapon.toggleCx36Skin();
+          this.dirty = true;
+          return;
+        }
         for (const btn of this.modalButtons) {
           if (this._hitButton(btn, x, y)) {
             if (btn.id === 'modalPrimary') {
@@ -527,7 +556,7 @@ class CanvasUI {
       this.pulseActions.delete('cycleWeapon');
       const inventory = G.weapon;
       if (inventory?.profiles?.length && typeof inventory.select === 'function') {
-        inventory.select((inventory.selectedIndex + 1) % inventory.profiles.length);
+        this.adsToggle=false;inventory.select((inventory.selectedIndex + 1) % inventory.profiles.length);
       }
     }
   }
@@ -549,7 +578,7 @@ class CanvasUI {
     if (state === 'title') {
       if (this.layoutDraft) { this.drawTouchLayout(ctx); return; }
       if (G.modelGallery?.active) this.drawGallery(ctx, G.modelGallery);
-      else this._renderTitle(ctx, w, h);
+      else this._renderTitle(ctx, w, h, G);
     } else if (state === 'playing' || state === 'intro') {
       this._renderHUD(ctx, w, h, G);
     } else if (state === 'paused' || state === 'dead' || state === 'complete') {
@@ -598,7 +627,7 @@ class CanvasUI {
     ctx.textAlign = 'left';
   }
 
-  _renderTitle(ctx, w, h) {
+  _renderTitle(ctx, w, h, G) {
     const sl = Math.max(18, this.safe.left + 12);
 
     // 左侧暗角遮罩，保留右侧 3D 赛博城航拍透视
@@ -679,7 +708,7 @@ class CanvasUI {
     });
 
     // 右侧按钮列
-    for (const btn of this.titleButtons) {
+    for (const btn of this._titleActions(G)) {
       let label = btn.label;
       if (btn.id === 'toggleAutoFire') label = this.autoFire ? '自动开火：已开启' : '自动开火：手动模式';
       if (btn.id === 'toggleQuality') label = this.qualityPref === 'low' ? '画质：流畅省电' : '画质：高清均衡';
@@ -842,33 +871,43 @@ class CanvasUI {
     ctx.fillRect(ammoX, st, 96, 44);
     const mag = weapon.ammo ?? 30;
     const res = weapon.reserve ?? 150;
-    const lowAmmo = mag <= 6;
+    const lowAmmo = weapon.selectedId!=="blade" && mag <= 6;
     ctx.fillStyle = lowAmmo ? C.valorant : C.signal;
     ctx.fillRect(ammoX + 93, st, 3, 44);
     ctx.fillStyle = lowAmmo ? C.valorant : C.bone;
     ctx.font = 'bold 24px monospace';
-    ctx.fillText(String(mag), ammoX + 8, st + 26);
+    ctx.fillText(weapon.arc?(weapon.arc.combo?"0"+weapon.arc.combo:"∞"):String(mag), ammoX + 8, st + 26);
     ctx.fillStyle = C.signal;
     ctx.font = 'bold 12px monospace';
-    ctx.fillText('/ ' + res, ammoX + 46, st + 25);
+    ctx.fillText(weapon.arc?weapon.arc.label:"/ "+res, ammoX + 46, st + 25);
     ctx.fillStyle = C.boneDim;
     ctx.font = '10px sans-serif';
-    ctx.fillText(weapon.state === 'reloading' ? '正在换弹...' : (weapon.name || '零点九式').slice(0, 8), ammoX + 8, st + 40);
+    ctx.fillText(weapon.arc?'防御 '+Math.ceil(weapon.arc.energy)+'%':weapon.state === 'reloading' ? '正在换弹...' : (weapon.name || '零点九式').slice(0, 8), ammoX + 8, st + 40);
 
     // 4. 中心准星（锁敌时自动变无畏红！）
     const cx = w / 2;
     const cy = h / 2;
     const locked = !!hud.locked;
-    const gap = locked ? 4 : 6;
-    const len = locked ? 9 : 8;
-    ctx.strokeStyle = locked ? C.valorant : '#e6fbff';
-    ctx.lineWidth = locked ? 2.4 : 1.8;
-    ctx.beginPath();
-    ctx.moveTo(cx - gap - len, cy); ctx.lineTo(cx - gap, cy);
-    ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + len, cy);
-    ctx.moveTo(cx, cy - gap - len); ctx.lineTo(cx, cy - gap);
-    ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + gap + len);
-    ctx.stroke();
+    if (weapon.cx36HoloActive) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = locked ? C.valorantHot : C.signalHot;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(0, 9, 15, 0.7)';
+      ctx.stroke();
+    } else {
+      const gap = locked ? 4 : 6;
+      const len = locked ? 9 : 8;
+      ctx.strokeStyle = locked ? C.valorant : '#e6fbff';
+      ctx.lineWidth = locked ? 2.4 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx - gap - len, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + len, cy);
+      ctx.moveTo(cx, cy - gap - len); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + gap + len);
+      ctx.stroke();
+    }
 
     // 命中/击杀 X 反馈
     if (this.hitFlash > 0) {
@@ -949,7 +988,7 @@ class CanvasUI {
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.font = btn.kind === 'fire' ? 'bold 14px sans-serif' : 'bold 12px sans-serif';
-        ctx.fillText(btn.label, btn.cx, btn.cy + 5);
+        ctx.fillText(weapon.arc?({fire:"挥斩",ads:"格挡",reload:"检视"}[btn.id]||btn.label):btn.label, btn.cx, btn.cy + 5);
       } else {
         drawChamferRect(ctx, btn.x, btn.y, btn.w, btn.h, 6);
         if (btn.id === 'autofire' && active) {
@@ -1004,6 +1043,19 @@ class CanvasUI {
     const acc = stats.shots > 0 ? Math.round((stats.hits / stats.shots) * 100) + '%' : '—';
     const info = `耗时 ${fmtTime(run.time)}   ·   中继 ${run.cut}/${(run.relays && run.relays.length) || 3}   ·   击杀 ${stats.kills || 0}   ·   命中 ${acc}`;
     ctx.fillText(info, w / 2, cy + 76);
+
+    const reward = this._modalSkinAction(state, G);
+    if (reward) {
+      drawChamferRect(ctx, reward.x, reward.y, reward.w, reward.h, 7);
+      ctx.fillStyle = C.plate;
+      ctx.fill();
+      ctx.strokeStyle = C.signal;
+      ctx.stroke();
+      ctx.fillStyle = C.signalHot;
+      ctx.font = 'bold 12px sans-serif';
+      const label = state === 'complete' && !G.weapon.cx36Reward.equipped ? '奖励已解锁 · 装备闩卫纪念' : reward.label;
+      ctx.fillText(label, reward.x + reward.w / 2, reward.y + reward.h / 2 + 4);
+    }
 
     const primaryLabel = state === 'paused' ? '继续行动' : (state === 'dead' ? '立即重试' : '再次突袭');
     const secondaryLabel = '重新开始行动';
